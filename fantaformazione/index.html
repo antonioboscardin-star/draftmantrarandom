@@ -333,7 +333,7 @@
           <div><label>Premio 1° classificato (€)</label><input id="iP1" inputmode="decimal" maxlength="8"></div>
           <div><label>Premio 2° classificato (€)</label><input id="iP2" inputmode="decimal" maxlength="8"></div>
           <div><label>Premio 3° classificato (€)</label><input id="iP3" inputmode="decimal" maxlength="8"></div>
-          <div><label>Admin</label><input id="iAdmin" maxlength="80"></div>
+          <div><label>Admin</label><div class="row" style="margin:0;flex-wrap:nowrap;gap:10px"><input id="iAdmin" maxlength="80" class="grow"><label class="chk" title="Flag Admin (T = spuntato, F = non spuntato)" style="margin:0;white-space:nowrap;display:flex;align-items:center;gap:4px"><input type="checkbox" id="iAdminFlag" style="width:auto"> Flag Admin</label></div></div>
           <div style="grid-column: 1 / -1"><label>Note</label><input id="iNotes" maxlength="300"></div>
         </div>
       </details>
@@ -1588,15 +1588,18 @@ const ordPos = (n) => (n == null ? "–" : n + "°");
 const resChip = (r, team) => `<span class="res ${r.o}" data-tip="${esc(`<div class="tip-h">Punteggio <b>${r.punteggio != null ? String(r.punteggio).replace(".", ",") : "n.d."}</b></div><div>Risultato <b>${r.my}-${r.opp}</b> · ${Results.OUT_TXT[r.o]}</div><div class="muted">Giornata ${Results.leagueRound(team, r.round)} di lega (${team.euroleghe ? "Euroleghe" : "Serie A"} ${r.round})</div>`)}" tabindex="0">${r.my}-${r.opp}</span>`;
 // Classifica della lega (campo "classifica": [{pos, squadra, Pt}], scritto anche dall'app fantahub), mostrata in tooltip ordinata per posizione
 const standingsOf = (t) => (Array.isArray(t.classifica) ? t.classifica : []).filter((x) => x && Number.isFinite(x.pos)).slice().sort((a, b) => a.pos - b.pos);
+// campo "altreCompetizioni" (stringa, scritto da fantahub), mostrato in fondo al tooltip della classifica
+const altreOf = (t) => { const v = t.altreCompetizioni != null ? t.altreCompetizioni : t.info && t.info.altreCompetizioni; return v == null || String(v).trim() === "" ? "" : String(v).trim(); };
+const altreHtml = (t) => (altreOf(t) ? `<hr><div><span class="muted">Altre competizioni:</span> <b>${esc(altreOf(t))}</b></div>` : "");
 function standingsTip(t) {
   const st = standingsOf(t);
-  if (!st.length) return `<div class="tip-h">${esc(t.leagueName)}</div><div class="muted">Classifica non inserita: aggiungila con la matita ✎</div>`;
+  if (!st.length) return `<div class="tip-h">${esc(t.leagueName)}</div><div class="muted">Classifica non inserita: aggiungila con la matita ✎</div>` + altreHtml(t);
   const mine = String(t.teamName || "").trim().toLowerCase();
-  return `<div class="tip-h">Classifica · ${esc(t.leagueName)}</div><table class="stt">${st.map((x) => `<tr class="${String(x.squadra || "").trim().toLowerCase() === mine ? "me" : ""}"><td class="n">${x.pos}°</td><td>${esc(x.squadra || "")}</td><td class="n"><b>${x.Pt == null ? "–" : x.Pt}</b></td></tr>`).join("")}</table>`;
+  return `<div class="tip-h">Classifica · ${esc(t.leagueName)}</div><table class="stt">${st.map((x) => `<tr class="${String(x.squadra || "").trim().toLowerCase() === mine ? "me" : ""}"><td class="n">${x.pos}°</td><td>${esc(x.squadra || "")}</td><td class="n"><b>${x.Pt == null ? "–" : x.Pt}</b></td></tr>`).join("")}</table>` + altreHtml(t);
 }
 // ---- Dati facoltativi della lega (asta, quote, premi) ----
 const eur = (n) => "€ " + Number(n).toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-const INFO_KEYS = ["date", "part", "type", "mode", "cred", "fee", "p1", "p2", "p3", "admin", "notes"];
+const INFO_KEYS = ["date", "part", "type", "mode", "cred", "fee", "p1", "p2", "p3", "admin", "flagAdmin", "notes"];
 const hasInfo = (t) => !!t.info && INFO_KEYS.some((k) => t.info[k] != null && t.info[k] !== "");
 function infoTip(t) {
   const i = t.info || {};
@@ -1606,7 +1609,7 @@ function infoTip(t) {
   add("Partecipanti", i.part); add("Tipologia asta", i.type); add("Modalità", i.mode); add("Crediti", i.cred);
   add("Quota", i.fee != null ? eur(i.fee) : null);
   if (i.p1 != null || i.p2 != null || i.p3 != null) add("Premi", [["1°", i.p1], ["2°", i.p2], ["3°", i.p3]].map(([l, v]) => `${l} ${v != null ? eur(v) : "–"}`).join(" · "));
-  add("Admin", i.admin); add("Note", i.notes);
+  add("Admin", i.admin); if (i.flagAdmin === true) add("Flag Admin", "T"); add("Note", i.notes);
   return L.length ? `<hr>${L.join("")}` : "";
 }
 function renderSummary() {
@@ -1746,7 +1749,7 @@ function startEdit(team) {
   const i = (team && team.info) || {};
   const sv = (id, v) => { $(id).value = v == null ? "" : ["iFee", "iP1", "iP2", "iP3"].includes(id) ? String(v).replace(".", ",") : String(v); };
   sv("iDate", i.date); sv("iPart", i.part); sv("iType", i.type); sv("iMode", i.mode); sv("iCred", i.cred);
-  sv("iFee", i.fee); sv("iP1", i.p1); sv("iP2", i.p2); sv("iP3", i.p3); sv("iAdmin", i.admin); sv("iNotes", i.notes);
+  sv("iFee", i.fee); sv("iP1", i.p1); sv("iP2", i.p2); sv("iP3", i.p3); sv("iAdmin", i.admin); $("iAdminFlag").checked = i.flagAdmin === true; sv("iNotes", i.notes);
   $("infoBox").open = false;
   state.roster = [];
   if (team) team.players.forEach((p) => {
@@ -1791,7 +1794,7 @@ function readInfo() {
   const info = {
     date: $("iDate").value || null, part: num("iPart", "Numero partecipanti", true), type: $("iType").value || null, mode: $("iMode").value || null,
     cred: num("iCred", "Crediti", true), fee: num("iFee", "Quota"), p1: num("iP1", "Premio 1°"), p2: num("iP2", "Premio 2°"), p3: num("iP3", "Premio 3°"),
-    admin: $("iAdmin").value.trim() || null, notes: $("iNotes").value.trim() || null,
+    admin: $("iAdmin").value.trim() || null, flagAdmin: $("iAdminFlag").checked ? true : null, notes: $("iNotes").value.trim() || null,
   };
   Object.keys(info).forEach((k) => { if (info[k] === null) delete info[k]; });
   return info;
