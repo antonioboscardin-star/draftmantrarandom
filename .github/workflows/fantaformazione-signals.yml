@@ -4,8 +4,7 @@ name: FantaFormazione - aggiorna dati online
 
 on:
   schedule:
-    - cron: '0 8,20 * * *'       # ogni giorno alle 9:00 e alle 21:00 italiane (ora solare)
-    - cron: '0 11,14,17 * * 5'   # solo il venerdì alle 12:00, 15:00 e 18:00 italiane (ora so
+        - cron: '24 */6 * * *'      # ogni 6 ore: 00:24, 06:24, 12:24, 18:24 UTC
   workflow_dispatch:             # avvio manuale da Actions -> Run workflow
 
 permissions:
