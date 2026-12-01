@@ -181,3 +181,11 @@ test("listone Serie A: campo Id letto dalla colonna ID", () => {
   const old = [{ id: L.playerId({ name: "Rossi M.", team: "Milan" }), ...L.rowToPlayer(base) }];
   assert.equal(L.planImport([{ ...base, ID: 99 }], old).updated.length, 1);
 });
+
+test('apostrofo ignorato nel match dei nomi (N\'Dicka / Ndicka / N’Dicka)', () => {
+  const ms = E.matchScore;
+  const a = ms("N'Dicka E.", 'Roma', 'Ndicka E.', 'Roma'), b = ms('N’Dicka E.', 'Roma', "N'Dicka E.", 'Roma');
+  assert.ok(a >= 2 && b >= 2, `${a} ${b}`);
+  assert.equal(E.norm("N'Dicka"), E.norm('Ndicka'));
+  assert.equal(E.norm("N’Dicka"), 'ndicka');
+});

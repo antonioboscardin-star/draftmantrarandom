@@ -322,7 +322,7 @@ async function fetchFotmobStat(stat) {
 
 /** Unisce le due classifiche per giocatore: { name, team, xg, goals, xa, assists }. */
 function mergeFotmob(xgRows, xaRows) {
-  const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/['’‘`´ʼ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
   const map = new Map();
   const key = (r) => (r.id ? `id:${r.id}` : `n:${norm(r.name)}`);
   const get = (r) => {

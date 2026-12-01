@@ -738,6 +738,7 @@ const Engine = (() => {
       .normalize('NFD')
       .replace(/[̀-ͯ]/g, '')
       .toLowerCase()
+      .replace(/['’‘`´ʼ]/g, '') // apostrofo ignorato: "N'Dicka" = "NDicka"
       .replace(/[^a-z0-9 ]+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
@@ -1383,7 +1384,7 @@ const SIGNALS_STALE_HOURS = 12;
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/['’‘`´ʼ]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 const slug = (s) => norm(s).replace(/ /g, "-");
 const pid = playerId; // stesso id usato dall'import del Listone
 const fmt = (x, d = 2) => (x == null || Number.isNaN(x) ? "–" : Number(x).toFixed(d));
