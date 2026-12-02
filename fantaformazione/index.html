@@ -1978,7 +1978,7 @@ async function propose(team, refresh, popts = {}) {
     const meta = {
       fetchedAt: signals.fetchedAt || null, round: signals.round || null, errors: signals.errors,
       staleHours: ageH != null && ageH > SIGNALS_STALE_HOURS ? Math.floor(ageH) : null,
-      deadline: firstKickoff(euro ? signals.euroKickoffs : signals.kickoffs),
+      deadline: firstKickoff(euro ? signals.euroKickoffs : signals.kickoffs, signals.kickoffsVersion),
       deadlineKnown: Array.isArray(euro ? signals.euroKickoffs : signals.kickoffs),
       counts: {
         lineups: (signals.lineups && signals.lineups.players && signals.lineups.players.length) || 0,
@@ -2109,7 +2109,8 @@ function rowHtml(p, captainId, type, o = {}) {
 const theadFor = (euro) => `<colgroup>${euro ? '<col style="width:62px"><col style="width:38%"><col><col style="width:54px"><col style="width:54px">' : '<col style="width:62px"><col style="width:38%"><col><col style="width:54px"><col style="width:54px">'}</colgroup><thead><tr><th title="Ruolo Classic o Mantra (secondo la lega)">R</th><th>Giocatore</th><th title="Squadra del giocatore - avversaria. C = in casa, T = in trasferta">Partita</th><th class="num" title="Titolarità prevista (probabili formazioni)">Tit.</th><th class="num" title="Fanta Valore: (forma + correzione xG/xA) × difficoltà × campo. Passa il mouse (o tocca) per il dettaglio">FV</th></tr></thead>`;
 
 // ---- Scadenza consegna formazione: inizio della prima partita ancora da giocare (dalla pagina delle probabili formazioni) ----
-const firstKickoff = (list) => { const a = (Array.isArray(list) ? list : []).filter((x) => Number.isFinite(x)); return a.length ? Math.min(...a) : null; };
+// Con signals.json vecchio (kickoffsVersion < 2) i calci d'inizio già passati possono essere orari di aggiornamento della pagina: li ignoro.
+const firstKickoff = (list, ver) => { const a = (Array.isArray(list) ? list : []).filter((x) => Number.isFinite(x) && (ver >= 2 || x > Date.now())); return a.length ? Math.min(...a) : null; };
 function deadlineHtml(meta) {
   if (meta.deadline && meta.deadline <= Date.now()) return "<b>Giornata in corso</b>";
   if (!meta.deadline) return meta.deadlineKnown

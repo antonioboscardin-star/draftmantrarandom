@@ -148,7 +148,7 @@ test('Scadenza: nextKickoff prende il primo non ancora passato', () => {
   assert.equal(E.nextKickoff([5], 7), null);
   assert.equal(E.nextKickoff(undefined, 7), null);
 });
-test('Panchina: sempre 12 giocatori (Classic e Mantra), solo disponibili', () => {
+test('Panchina: sempre 12 giocatori (Classic e Mantra), indisponibili solo in coda', () => {
   const roster = squad();
   const sig = { lineups: { players: [] }, euroLineups: { players: [] } };
   const mroster = []; let n = 1;
@@ -164,7 +164,9 @@ test('Panchina: sempre 12 giocatori (Classic e Mantra), solo disponibili', () =>
   const out = squad().map((p, i) => i >= 14 ? { ...p, id: p.id } : p);
   const sig2 = { lineups: { players: [] }, euroLineups: { players: out.slice(14).map((p) => ({ name: p.name, team: 'x', id: p.id, pct: 0, status: 'out' })) } };
   const r2 = E.proposeLineup('Classic', out, sig2, { euro: true });
-  assert.ok(r2.bench.length <= 12 && r2.bench.every((p) => p.available !== false));
+  assert.equal(r2.bench.length, 12);
+  const firstUn = r2.bench.findIndex((p) => p.available === false);
+  assert.ok(firstUn === -1 || r2.bench.slice(firstUn).every((p) => p.available === false), 'gli indisponibili stanno in fondo');
 });
 
 test('Abbreviazioni squadre: nome identico prima del nome contenuto (Bayern Monaco ≠ Monaco)', () => {
@@ -188,4 +190,15 @@ test('apostrofo ignorato nel match dei nomi (N\'Dicka / Ndicka / N’Dicka)', ()
   assert.ok(a >= 2 && b >= 2, `${a} ${b}`);
   assert.equal(E.norm("N'Dicka"), E.norm('Ndicka'));
   assert.equal(E.norm("N’Dicka"), 'ndicka');
+});
+
+test('mergeKickoffs: scarta orari passati mai visti nel futuro, tiene quelli della giornata in corso', async () => {
+  const { mergeKickoffs } = await import('../scraper/sources.js');
+  const now = Date.UTC(2026, 11, 2, 22, 46);
+  const spurious = [Date.UTC(2026, 11, 2, 12, 17), Date.UTC(2026, 11, 2, 21, 25)];
+  const fut = [Date.UTC(2026, 11, 4, 19, 45), Date.UTC(2026, 11, 5, 14, 0)];
+  assert.deepEqual(mergeKickoffs([...spurious, ...fut], [], true, now), fut);                 // prima volta: i passati sono scartati
+  const later = Date.UTC(2026, 11, 4, 21, 0);
+  assert.deepEqual(mergeKickoffs([fut[1]], fut, true, later), fut);                           // 1ª partita già iniziata: resta
+  assert.deepEqual(mergeKickoffs([fut[1]], fut, false, later), [fut[1]]);                      // giornata diversa: non la tengo
 });

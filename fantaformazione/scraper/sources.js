@@ -169,6 +169,13 @@ function romeTs(y, mo, d, h, mi) {
 }
 
 /** Date di inizio partita trovate nella pagina (ms, ordinate, senza doppioni). Ignora il segnaposto "01/01 01:00". */
+/** Tiene solo orari visti quando erano ancora futuri (quelli nel passato in pagina sono spesso "aggiornato alle…"), più quelli già registrati nella stessa giornata (max 5 giorni fa). */
+function mergeKickoffs(freshList, prevList, sameRound, now = Date.now()) {
+  const future = (freshList || []).filter((t) => t > now);
+  const past = (sameRound ? prevList || [] : []).filter((t) => t <= now && t >= now - 5 * 86400000);
+  return [...new Set([...past, ...future])].sort((a, b) => a - b);
+}
+
 function parseKickoffs(html, now = Date.now()) {
   const text = cheerio.load(html)('body').text().replace(/[ \s]+/g, ' ');
   const out = new Set();
@@ -453,6 +460,6 @@ async function fetchAll() {
 }
 
 export {
-  fetchAll, parseLineups, fetchEuroLineups, parseKickoffs, romeTs, parseFotmobRows, parseFotmobJson, parseFotmobEmbedded, mergeFotmob,
+  fetchAll, parseLineups, fetchEuroLineups, parseKickoffs, mergeKickoffs, romeTs, parseFotmobRows, parseFotmobJson, parseFotmobEmbedded, mergeFotmob,
   parseFotmobTableJson, parseFotmobTableEmbedded, parseFotmobTableRows,
 };
