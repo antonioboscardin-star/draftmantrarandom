@@ -1139,10 +1139,13 @@ const Engine = (() => {
     return finish('Classic', best, bench, results);
   }
 
-  /** Completa la panchina fino a `total` giocatori (12) con i migliori rimasti disponibili; se sono meno, li mette tutti. */
+  /** Completa la panchina fino a `total` giocatori (12): prima i migliori disponibili, poi, se non bastano, anche gli indisponibili (in coda). */
   function fillBench(bench, scored, used, total) {
     const inBench = new Set(bench.map((p) => p.id));
-    for (const p of scored.filter((x) => !used.has(x.id) && !inBench.has(x.id) && x.available !== false).sort(bySel)) {
+    const pool = scored.filter((x) => !used.has(x.id) && !inBench.has(x.id));
+    const avail = pool.filter((x) => x.available !== false).sort(bySel);
+    const unav = pool.filter((x) => x.available === false).sort(bySel);
+    for (const p of [...avail, ...unav]) {
       if (bench.length >= total) break;
       bench.push(p);
     }
