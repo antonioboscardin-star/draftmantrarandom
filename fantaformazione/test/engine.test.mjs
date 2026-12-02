@@ -280,3 +280,29 @@ test('Senza probabili formazioni: titolarità attesa del listone e indisponibili
   assert.strictEqual(b.prob, 0);
   assert.ok(b.notes.some((n) => /giornata 14/.test(n)));
 });
+
+test('vicecapitano: secondo miglior non portiere, diverso dal capitano', () => {
+  for (const type of ['Classic', 'Mantra']) {
+    const r = E.proposeLineup(type, roster, signals);
+    assert.ok(r.captain && r.viceCaptain, type);
+    assert.notEqual(r.captain.id, r.viceCaptain.id);
+    for (const c of [r.captain, r.viceCaptain]) assert.notEqual(r.lineup.find((p) => p.id === c.id).role, 'P');
+  }
+});
+
+test('validateLineup: Classic modulo derivato, portiere obbligatorio, D-factor', () => {
+  const r = E.proposeLineup('Classic', roster, signals);
+  const ok = E.validateLineup('Classic', r.lineup.slice().reverse(), { dFactor: true, dFactorPts: 0.5 });
+  assert.ok(ok.ok); assert.equal(ok.module, r.module); assert.equal(ok.lineup[0].role, 'P');
+  const noGk = E.validateLineup('Classic', r.lineup.filter((p) => p.role !== 'P').concat(r.bench.filter((p) => p.role === 'D').slice(0, 1)));
+  assert.ok(!noGk.ok);
+  assert.ok(!E.validateLineup('Classic', r.lineup.slice(0, 10)).ok);
+});
+
+test('validateLineup: Mantra accetta un modulo realizzabile e rifiuta ruoli incompatibili', () => {
+  const r = E.proposeLineup('Mantra', roster, signals);
+  const v = E.validateLineup('Mantra', r.lineup, { preferModule: r.module });
+  assert.ok(v.ok); assert.equal(v.module, r.module); assert.ok(v.lineup.every((p) => p.slot));
+  const bad = r.lineup.map((p) => ({ ...p, roleMantra: ['Por'] }));
+  assert.ok(!E.validateLineup('Mantra', bad).ok);
+});
