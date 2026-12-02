@@ -215,6 +215,13 @@
   .login { text-align: center; padding: 80px 20px; }
   .login h2 { font-size: 28px; }
   .cap { color: var(--accent2); font-weight: 700; }
+  .cap.vice { opacity: .8; font-size: 12px; border: 1px solid currentColor; border-radius: 4px; padding: 0 3px; }
+  .cvb { white-space: nowrap; margin-left: 4px; }
+  .cv { padding: 0 5px; margin-right: 2px; font-size: 11px; line-height: 16px; border: 1px solid var(--line, #555); background: transparent; color: inherit; border-radius: 4px; cursor: pointer; }
+  .cv.on { background: var(--accent2); color: #000; border-color: var(--accent2); }
+  tr[data-eid] { cursor: pointer; }
+  tr.esel > td { background: rgba(80, 160, 255, .22) !important; }
+  .editbar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 8px 0; }
   dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; max-width: 520px; width: 92%; }
   input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .unavail td { opacity: .5; }
@@ -1237,20 +1244,56 @@ const Engine = (() => {
   }
 
   // ---------- Esito ----------
-  function finish(type, best, bench, results) {
-    const outfield = best.lineup.filter((p) => p.role !== 'P');
-    const captain = outfield.slice().sort(bySel)[0] || null;
+  function warningsFor(lineup) {
     const warnings = [];
-    best.lineup.forEach((p) => { 
+    lineup.forEach((p) => {
       if (p.prob <= 0.35) warnings.push(`${p.name}: rischio alto di non giocare (${Math.round(p.prob * 100)}%)`);
       else if (!p.pref) warnings.push(`${p.name}: titolarità prevista ${Math.round(p.prob * 100)}% (sotto la soglia di precedenza), schierato perché manca un'alternativa migliore in rosa`);
     });
+    return warnings;
+  }
+
+  /**
+   * Controlla una formazione scelta a mano (11 titolari) e ne ricava il modulo.
+   * Classic: 1 P + modulo fra CLASSIC_MODULES. Mantra: i ruoli Mantra devono riempire tutti gli slot di un modulo ammesso.
+   * Restituisce { ok, module, lineup (ordinata/con slot), dBonus, totalEv, error }.
+   */
+  function validateLineup(type, lineup, opts) {
+    const o = { ...DEFAULTS, ...(opts || {}) };
+    if (lineup.length !== 11) return { ok: false, error: `Servono 11 titolari (ora ${lineup.length}).` };
+    if (type === 'Mantra') {
+      const cands = [];
+      for (const [module, slots] of Object.entries(MANTRA_MODULES)) {
+        const cost = slots.map((allowed) => lineup.map((p) => ((p.roleMantra || []).some((r) => allowed.includes(r)) ? 0 : 1)));
+        const assign = hungarian(cost);
+        if (assign.every((j, i) => j >= 0 && cost[i][j] === 0)) cands.push({ module, slots, assign });
+      }
+      if (!cands.length) return { ok: false, error: 'I ruoli Mantra di questi 11 giocatori non compongono nessun modulo ammesso.' };
+      const pick = cands.find((c) => c.module === o.preferModule) || cands[0];
+      const ordered = pick.slots.map((sl, i) => ({ ...lineup[pick.assign[i]], slot: sl.join('/') }));
+      return { ok: true, module: pick.module, lineup: ordered, dBonus: 0, totalEv: round2(ordered.reduce((a, p) => a + p.ev, 0)) };
+    }
+    const n = (r) => lineup.filter((p) => p.role === r).length;
+    const module = `${n('D')}-${n('C')}-${n('A')}`;
+    if (n('P') !== 1) return { ok: false, error: `Serve esattamente 1 portiere fra i titolari (ora ${n('P')}).` };
+    if (!CLASSIC_MODULES.includes(module)) return { ok: false, error: `Il modulo ${module} non è ammesso (validi: ${CLASSIC_MODULES.join(', ')}).` };
+    const ordered = ['P', 'D', 'C', 'A'].flatMap((r) => lineup.filter((p) => p.role === r));
+    const dBonus = o.dFactor && n('D') >= 4 ? o.dFactorPts : 0;
+    return { ok: true, module, lineup: ordered, dBonus, totalEv: round2(ordered.reduce((a, p) => a + p.ev, 0) + dBonus) };
+  }
+
+  function finish(type, best, bench, results) {
+    const outfield = best.lineup.filter((p) => p.role !== 'P');
+    const ranked = outfield.slice().sort(bySel);
+    const captain = ranked[0] || null, vice = ranked[1] || null;
+    const warnings = warningsFor(best.lineup);
     return {
       type,
       module: best.module,
       lineup: best.lineup,
       bench,
       captain: captain ? { id: captain.id, name: captain.name } : null,
+      viceCaptain: vice ? { id: vice.id, name: vice.name } : null,
       totalEv: best.totalEv,
       dBonus: best.dBonus || 0,
       alternatives: results.slice(0, 5).map((r) => ({ module: r.module, totalEv: r.totalEv, dBonus: r.dBonus || 0 })),
@@ -1264,7 +1307,7 @@ const Engine = (() => {
     res.all = scored.slice().sort(bySel);
     return res;
   }
-  return { norm, teamKey, teamsMatch, matchScore, findBest, findBestLenient, shrink, difficultyFactor, lookupMatch, lookupXg, teamAbbr, euroLeague, EURO_LEAGUES, cleanTeamName, nextKickoff, scorePlayers, proposeClassic, proposeMantra, proposeLineup, hungarian, CLASSIC_MODULES, MANTRA_MODULES, DEFAULTS };
+  return { norm, teamKey, teamsMatch, matchScore, findBest, findBestLenient, shrink, difficultyFactor, lookupMatch, lookupXg, teamAbbr, euroLeague, EURO_LEAGUES, cleanTeamName, nextKickoff, validateLineup, warningsFor, scorePlayers, proposeClassic, proposeMantra, proposeLineup, hungarian, CLASSIC_MODULES, MANTRA_MODULES, DEFAULTS };
 })();
 /* ==== ENGINE:END ==== */
 
@@ -1645,7 +1688,7 @@ function renderTeams() {
         <span class="muted small ro" data-tip="${esc(standingsTip(t))}" tabindex="0">${sm.played ? sm.points + " pt" : "nessun risultato"}</span>
       </div>
       ${sm.last5.length ? `<div class="reslist-row"><span class="reslist" title="Ultimi risultati">${sm.last5.map((r) => resChip(r, t)).join("")}</span></div>` : ""}
-      <div class="lp"><div class="small grow">${lp ? `Ultima formazione proposta: <b>${esc(lp.module)}</b> — ${esc(lp.lineup.slice(0, 3).join(", "))}…` : '<span class="muted">Nessuna formazione proposta</span>'}</div>
+      <div class="lp"><div class="small grow">${lp ? `Ultima formazione ${lp.edited ? "salvata (modificata)" : "proposta"}: <b>${esc(lp.module)}</b> — ${esc(lp.lineup.slice(0, 3).join(", "))}…` : '<span class="muted">Nessuna formazione proposta</span>'}</div>
         <button class="btn two" data-act="propose" data-id="${esc(t.id)}">Ottimizza<br>formazione</button></div></div>`;
   }).join("");
 }
@@ -1685,6 +1728,11 @@ const lastProposalOf = (result) => ({
   createdAt: serverTimestamp(), type: result.type, module: result.module, totalEv: result.totalEv,
   lineup: result.lineup.map((p) => p.name), bench: result.bench.map((p) => p.name),
   captain: result.captain ? result.captain.name : null,
+  viceCaptain: result.viceCaptain ? result.viceCaptain.name : null,
+  captainId: result.captain ? result.captain.id : null,
+  viceCaptainId: result.viceCaptain ? result.viceCaptain.id : null,
+  lineupIds: result.lineup.map((p) => p.id), benchIds: result.bench.map((p) => p.id),
+  edited: !!result.edited,
 });
 $("btnOptAll").addEventListener("click", async () => {
   if (!state.teams.length) return msg("Non ci sono squadre.", "err");
@@ -1693,8 +1741,11 @@ $("btnOptAll").addEventListener("click", async () => {
   try {
     const signals = await getSignals(false);
     const batch = writeBatch(db), ok = [], ko = [];
+    const edited = state.teams.filter((t) => t.lastProposal && t.lastProposal.edited);
+    const overwrite = !edited.length || confirm(`${edited.length} ${edited.length === 1 ? "squadra ha" : "squadre hanno"} una formazione modificata a mano. Sovrascrivere anche ${edited.length === 1 ? "quella" : "quelle"} con l'ottimizzazione?\n\nOK = sovrascrivi tutte · Annulla = salta le formazioni modificate`);
     for (const team of state.teams) {
       try {
+        if (!overwrite && team.lastProposal && team.lastProposal.edited) { ko.push(`${team.leagueName}: formazione modificata mantenuta`); continue; }
         const euro = !!team.euroleghe;
         const byId = new Map((euro ? state.euroPlayers : state.players).map((p) => [p.id, p]));
         const roster = (team.players || []).map((p) => byId.get(p.id)).filter(Boolean);
@@ -1880,7 +1931,8 @@ async function getSignals(force) {
 }
 const knownTeams = () => [...new Set(state.players.map((p) => p.team))];
 
-async function propose(team, refresh) {
+async function propose(team, refresh, popts = {}) {
+  ed = null;
   state.lastTeam = team;
   $("navProposal").classList.remove("hidden");
   $("proposalBox").innerHTML = `<div class="card"><h2>${esc(team.teamName)}</h2><p class="muted">Carico i dati online e calcolo il modulo migliore…</p></div>`;
@@ -1896,6 +1948,23 @@ async function propose(team, refresh) {
 
     const result = proposeLineup(team.leagueType, roster, signals, { ...fvOpts(), euro, dFactor: team.leagueType === "Classic" && !!team.dFactor });
     if (result.error) throw new Error(result.error);
+    // formazione modificata a mano e salvata: la riapplico (con i dati aggiornati) finché non la ripristini
+    let keepSaved = false;
+    const lp = team.lastProposal;
+    if (!popts.discard && lp && lp.edited && Array.isArray(lp.lineupIds) && Array.isArray(lp.benchIds)) {
+      const all = new Map(result.all.map((p) => [p.id, p]));
+      const L = lp.lineupIds.map((id) => all.get(id)), B = lp.benchIds.map((id) => all.get(id));
+      if (L.every(Boolean) && B.every(Boolean)) {
+        const c = Engine.validateLineup(team.leagueType, L, { ...fvOpts(), euro, dFactor: team.leagueType === "Classic" && !!team.dFactor, preferModule: lp.module });
+        if (c.ok) {
+          const cap = c.lineup.find((p) => p.id === lp.captainId) || null, vice = c.lineup.find((p) => p.id === lp.viceCaptainId) || null;
+          result.bestEv = result.totalEv;
+          Object.assign(result, { edited: true, savedAt: lp.createdAt && lp.createdAt.toMillis ? lp.createdAt.toMillis() : null, module: c.module, lineup: c.lineup, bench: B, totalEv: c.totalEv, dBonus: c.dBonus,
+            captain: cap ? { id: cap.id, name: cap.name } : result.captain, viceCaptain: vice ? { id: vice.id, name: vice.name } : result.viceCaptain, warnings: Engine.warningsFor(c.lineup) });
+          keepSaved = true;
+        }
+      }
+    }
     const srcT = (signals.sourceTimes && (euro ? signals.sourceTimes.euro : signals.sourceTimes.lineups)) || signals.fetchedAt;
     const ageH = srcT ? (Date.now() - srcT) / 3600000 : null;
     const meta = {
@@ -1919,7 +1988,7 @@ async function propose(team, refresh) {
     state.lastResult = data;
     renderProposal(team, data);
     // Ultima proposta salvata sulla squadra (facoltativo: se fallisce non è un problema).
-    updateDoc(doc(db, "users", state.user.uid, "teams", team.id), {
+    if (!keepSaved) updateDoc(doc(db, "users", state.user.uid, "teams", team.id), {
       lastProposal: lastProposalOf(result),
     }).then(async () => { await loadTeams(); renderTeams(); }).catch(() => {});
   } catch (e) {
@@ -2017,11 +2086,14 @@ function matchHtml(p, kt0) {
   return `<span class="mt-l">${esc(teamAbbr(p.team, kt))}-${esc(teamAbbr(p.opp, kt))}</span><span class="ha" title="${p.home ? "In casa" : "In trasferta"}">${p.home ? "C" : "T"}</span>`;
 }
 
-function rowHtml(p, captainId, type) {
+function rowHtml(p, captainId, type, o = {}) {
   const kt = knownTeams();
-  return `<tr class="${p.available === false ? "unavail" : ""}">
+  const sel = o.eid ? ` data-eid="${esc(p.id)}" data-zone="${o.zone}"` : "";
+  const cv = o.eid && o.zone === "lineup" && p.role !== "P"
+    ? ` <span class="cvb"><button type="button" class="cv ${p.id === captainId ? "on" : ""}" data-cv="C" title="Imposta capitano" aria-label="Imposta capitano">C</button><button type="button" class="cv ${p.id === o.viceId ? "on" : ""}" data-cv="V" title="Imposta vicecapitano" aria-label="Imposta vicecapitano">V</button></span>` : "";
+  return `<tr class="${p.available === false ? "unavail" : ""}${o.sel ? " esel" : ""}"${sel}>
     <td class="rl">${roleBox(p, type)}</td>
-    <td class="pn"><span class="pname" data-tip="${esc(nameTip(p))}" tabindex="0">${esc(p.name)}</span>${p.id === captainId ? ' <span class="cap" title="Capitano consigliato">©</span>' : ""}${p.euro ? `<div class="muted small">${esc(p.league || "–")}</div>` : ""}</td>
+    <td class="pn"><span class="pname" data-tip="${esc(nameTip(p))}" tabindex="0">${esc(p.name)}</span>${p.id === captainId ? ' <span class="cap" title="Capitano">©</span>' : ""}${o.viceId && p.id === o.viceId ? ' <span class="cap vice" title="Vicecapitano">V</span>' : ""}${cv}${p.euro ? `<div class="muted small">${esc(p.league || "–")}</div>` : ""}</td>
     <td>${matchHtml(p, kt)}</td>
     <td class="num"><span class="prob ${probCls(p.prob)}">${Math.round(p.prob * 100)}%</span></td>
     <td class="num fv"><span class="fvv" data-tip="${esc(fvTip(p))}" tabindex="0">${fmt(p.fv)}</span></td></tr>`;
@@ -2047,7 +2119,7 @@ function tickDeadline() {
   if (ts && ts <= Date.now() && !el.dataset.live) { el.dataset.live = "1"; el.innerHTML = "<b>Giornata in corso</b>"; }
 }
 function renderProposal(team, { result, meta }) {
-  const capId = result.captain ? result.captain.id : null;
+  const capId = result.captain ? result.captain.id : null, viceId = result.viceCaptain ? result.viceCaptain.id : null;
   const P = effParams();
   const PP = (x) => Math.round(x * 100) + "%";
   const fx = (x) => (Math.round(x * 1000) / 1000).toFixed(Math.abs(x * 100 - Math.round(x * 100)) > 1e-6 ? 3 : 2).replace(".", ",");
@@ -2074,24 +2146,29 @@ function renderProposal(team, { result, meta }) {
         <div><span>Modulo consigliato</span><div class="big">${esc(result.module)}</div></div>
         <div><span>FV totale titolari${result.dBonus ? ` <span class="muted" title="Include il bonus D-factor">(+${fmt(result.dBonus, 1)} D-factor)</span>` : ""}</span><div class="big">${fmt(result.totalEv, 1)}</div></div>
         <div><span>Capitano</span><div class="big" style="font-size:20px">${esc(result.captain ? result.captain.name : "–")}</div></div>
+        <div><span>Vicecapitano</span><div class="big" style="font-size:20px">${esc(result.viceCaptain ? result.viceCaptain.name : "–")}</div></div>
       </div>
+      ${result.edited ? `<p class="banner ok" style="margin:8px 0 0">Formazione modificata da te${result.savedAt ? " e salvata il " + esc(new Date(result.savedAt).toLocaleString("it-IT")) : ""}. <button class="btn secondary sm" id="btnRestoreOpt">Ripristina formazione ottimizzata</button></p>` : ""}
       <div class="src">${meta.euro
         ? pill("lineups", "Probabili formazioni Serie A", meta.counts.lineups) + pill("euro", "Probabili formazioni Euro Leghe", meta.counts.euroLineups) + pill("euroMatches", "Partite Euro Leghe", meta.counts.euroMatches)
         : pill("lineups", "Probabili formazioni", meta.counts.lineups) + pill("xg", "xG/xA (FotMob)", meta.counts.xg) + pill("table", "Classifica (FotMob)", meta.counts.table) + pill("matches", "Partite", meta.counts.matches)}</div>
     </div>
     ${result.warnings.length ? `<div class="banner warn"><b>Attenzione:</b><br>${result.warnings.map(esc).join("<br>")}</div>` : ""}
     <div class="lu" style="width:${meta.euro ? 600 : 480}px">
-    <h3>Titolari</h3>
-    <div class="tablewrap"><table class="compact tight">${theadFor(meta.euro)}<tbody>${result.lineup.map((p) => rowHtml(p, capId, team.leagueType)).join("")}</tbody></table></div>
-    <h3>Panchina consigliata (in ordine)</h3>
-    <div class="tablewrap"><table class="compact tight">${theadFor(meta.euro)}<tbody>${result.bench.map((p) => rowHtml(p, capId, team.leagueType)).join("")}</tbody></table></div>
+    <div id="lineupArea">
+    <div class="row" style="margin:0"><h3 class="grow" style="margin:6px 0">Titolari</h3><button class="btn secondary sm" id="btnEditLineup">✎ Modifica formazione</button></div>
+    <div class="tablewrap"><table class="compact tight">${theadFor(meta.euro)}<tbody>${result.lineup.map((p) => rowHtml(p, capId, team.leagueType, { viceId })).join("")}</tbody></table></div>
+    <h3>Panchina${result.edited ? "" : " consigliata"} (in ordine)</h3>
+    <div class="tablewrap"><table class="compact tight">${theadFor(meta.euro)}<tbody>${result.bench.map((p) => rowHtml(p, capId, team.leagueType, { viceId })).join("")}</tbody></table></div>
+    </div>
+    <div id="viewOnly">
     <h3>Altri moduli valutati</h3>
     <div class="card"><table><thead><tr><th>Modulo</th><th class="num">FV totale</th><th class="num">Δ vs migliore</th></tr></thead><tbody>
-      ${result.alternatives.map((a) => `<tr><td>${esc(a.module)}</td><td class="num">${fmt(a.totalEv, 1)}${a.dBonus ? ' <span class="muted" title="Include il bonus D-factor (almeno 4 difensori)">D</span>' : ""}</td><td class="num">${fmt(a.totalEv - result.totalEv, 1)}</td></tr>`).join("")}
+      ${result.alternatives.map((a) => `<tr><td>${esc(a.module)}</td><td class="num">${fmt(a.totalEv, 1)}${a.dBonus ? ' <span class="muted" title="Include il bonus D-factor (almeno 4 difensori)">D</span>' : ""}</td><td class="num">${fmt(a.totalEv - (result.bestEv != null ? result.bestEv : result.totalEv), 1)}</td></tr>`).join("")}
     </tbody></table></div>
     <details class="card"><summary>Tutta la rosa ordinata per FV</summary>
-      <div class="tablewrap" style="margin-top:10px"><table class="compact tight">${theadFor(meta.euro)}<tbody>${result.all.map((p) => rowHtml(p, capId, team.leagueType)).join("")}</tbody></table></div></details>
-    </div>
+      <div class="tablewrap" style="margin-top:10px"><table class="compact tight">${theadFor(meta.euro)}<tbody>${result.all.map((p) => rowHtml(p, capId, team.leagueType, { viceId })).join("")}</tbody></table></div></details>
+    </div></div>
     ${meta.euro ? `<p class="note"><b>Come si calcola il FV in una lega Euroleghe.</b> FV = fantamedia (FM) del listone Euroleghe: nessuna correzione xG/xA, difficoltà della partita o fattore campo.
       La titolarità arriva dalle probabili formazioni Euro Leghe (fantacalcio.it) o, per le squadre di Serie A, da quelle di Serie A; serve a escludere indisponibili e squalificati e a dare la precedenza a chi ha almeno ${PP(P.priorityProb)}.
       Moduli e vincoli di formazione sono quelli della tipologia della lega (Classic o Mantra). È un supporto alla decisione, non una garanzia di punteggio.</p>` : `<p class="note"><b>Come si calcola il FV (Fanta Valore).</b> FV = (forma + correzione xG/xA) × difficoltà della partita × campo. Passa il mouse sul FV (o toccalo da mobile) per vedere il dettaglio di ogni giocatore; sul nome per le note.
@@ -2104,6 +2181,87 @@ function renderProposal(team, { result, meta }) {
   tickDeadline(); clearInterval(deadlineTimer); deadlineTimer = setInterval(tickDeadline, 60000);
   $("btnRefresh").addEventListener("click", () => propose(team, true));
   $("btnBack").addEventListener("click", () => show("teams"));
+  $("btnEditLineup").addEventListener("click", () => startLineupEdit(team, { result, meta }));
+  if ($("btnRestoreOpt")) $("btnRestoreOpt").addEventListener("click", () => propose(team, false, { discard: true }));
+}
+
+// ---- Modifica manuale della formazione (tocca un giocatore, poi un altro: si scambiano) ----
+let ed = null;
+const sortSel = (a, b) => b.sel - a.sel || b.score - a.score;
+function startLineupEdit(team, data) {
+  const { result } = data, inL = new Set(result.lineup.map((p) => p.id)), inB = new Set(result.bench.map((p) => p.id));
+  ed = {
+    team, data, lineup: result.lineup.slice(), bench: result.bench.slice(),
+    rest: result.all.filter((p) => !inL.has(p.id) && !inB.has(p.id)),
+    cap: result.captain ? result.captain.id : null, vice: result.viceCaptain ? result.viceCaptain.id : null, sel: null, check: null,
+  };
+  edRecheck(); edRender();
+}
+function edOpts() { const t = ed.team; return { ...fvOpts(), euro: !!t.euroleghe, dFactor: t.leagueType === "Classic" && !!t.dFactor, preferModule: ed.data.result.module }; }
+function edRecheck() {
+  const c = Engine.validateLineup(ed.team.leagueType, ed.lineup, edOpts());
+  ed.check = c;
+  if (c.ok) ed.lineup = c.lineup;
+  // capitano e vice devono essere titolari non portieri: altrimenti si riassegnano ai migliori disponibili
+  const ok = (id) => ed.lineup.some((p) => p.id === id && p.role !== "P");
+  if (!ok(ed.cap)) ed.cap = null;
+  if (!ok(ed.vice) || ed.vice === ed.cap) ed.vice = null;
+  const pool = ed.lineup.filter((p) => p.role !== "P").sort(sortSel);
+  if (!ed.cap) ed.cap = (pool.find((p) => p.id !== ed.vice) || {}).id || null;
+  if (!ed.vice) ed.vice = (pool.find((p) => p.id !== ed.cap) || {}).id || null;
+}
+function edRender() {
+  const { team } = ed, euro = !!team.euroleghe, type = team.leagueType, c = ed.check;
+  const tb = (list, zone) => `<div class="tablewrap"><table class="compact tight">${theadFor(euro)}<tbody>${list.map((p) => rowHtml(p, ed.cap, type, { eid: 1, zone, viceId: ed.vice, sel: p.id === ed.sel })).join("")}</tbody></table></div>`;
+  const total = c.ok ? c.totalEv : Math.round(ed.lineup.reduce((a, p) => a + p.ev, 0) * 100) / 100;
+  $("lineupArea").innerHTML = `
+    <div class="banner" style="margin:8px 0">Tocca un giocatore e poi un altro per scambiarli (titolari, panchina o altri della rosa). Con <b>C</b> e <b>V</b> scegli capitano e vicecapitano.</div>
+    <div class="editbar"><span>Modulo: <b>${c.ok ? esc(c.module) : "–"}</b></span><span>FV titolari: <b>${fmt(total, 1)}</b></span>
+      <span class="grow"></span><button class="btn sm" id="btnEdSave" ${c.ok ? "" : "disabled"}>Salva formazione</button><button class="btn secondary sm" id="btnEdCancel">Annulla</button></div>
+    ${c.ok ? "" : `<div class="banner err">${esc(c.error)}</div>`}
+    <h3>Titolari (${ed.lineup.length})</h3>${tb(ed.lineup, "lineup")}
+    <h3>Panchina (${ed.bench.length}) · in ordine</h3>${tb(ed.bench, "bench")}
+    <h3>Altri giocatori della rosa</h3>${tb(ed.rest, "rest")}`;
+  $("viewOnly").classList.add("hidden"); $("btnRefresh").disabled = true;
+  $("btnEdSave").addEventListener("click", edSave);
+  $("btnEdCancel").addEventListener("click", edCancel);
+}
+function edCancel() { const { team, data } = ed; ed = null; renderProposal(team, data); }
+document.addEventListener("click", (e) => {
+  if (!ed || !$("lineupArea") || !$("lineupArea").contains(e.target)) return;
+  const tr = e.target.closest("tr[data-eid]");
+  if (!tr) return;
+  const id = tr.dataset.eid, cv = e.target.closest("button[data-cv]");
+  if (cv) {
+    if (cv.dataset.cv === "C") { if (ed.vice === id) ed.vice = ed.cap; ed.cap = id; } else { if (ed.cap === id) ed.cap = ed.vice; ed.vice = id; }
+    return edRender();
+  }
+  if (!ed.sel) { ed.sel = id; return edRender(); }
+  if (ed.sel === id) { ed.sel = null; return edRender(); }
+  const loc = (x) => { for (const k of ["lineup", "bench", "rest"]) { const i = ed[k].findIndex((p) => p.id === x); if (i >= 0) return [k, i]; } return null; };
+  const a = loc(ed.sel), b = loc(id);
+  if (a && b) { const t = ed[a[0]][a[1]]; ed[a[0]][a[1]] = ed[b[0]][b[1]]; ed[b[0]][b[1]] = t; }
+  ed.sel = null; edRecheck(); edRender();
+});
+async function edSave() {
+  const { team, data } = ed, c = ed.check;
+  if (!c.ok) return;
+  const byId = (id) => ed.lineup.find((p) => p.id === id);
+  const cap = byId(ed.cap), vice = byId(ed.vice);
+  const base = data.result;
+  const result = {
+    ...base, edited: true, savedAt: Date.now(), bestEv: base.bestEv != null ? base.bestEv : base.totalEv,
+    module: c.module, lineup: c.lineup, bench: ed.bench, totalEv: c.totalEv, dBonus: c.dBonus,
+    captain: cap ? { id: cap.id, name: cap.name } : null, viceCaptain: vice ? { id: vice.id, name: vice.name } : null,
+    warnings: Engine.warningsFor(c.lineup),
+  };
+  try {
+    await updateDoc(doc(db, "users", state.user.uid, "teams", team.id), { lastProposal: lastProposalOf(result) });
+    ed = null; state.lastResult = { result, meta: data.meta };
+    renderProposal(team, state.lastResult);
+    await loadTeams(); renderTeams();
+    msg("Formazione salvata.");
+  } catch (err) { msg("Salvataggio non riuscito: " + err.message, "err", 0); }
 }
 
 // ------------------------------- Risultati -------------------------------
