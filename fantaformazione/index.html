@@ -327,6 +327,7 @@
           <select id="fEuro"><option value="no">SerieA</option><option value="si">Euroleghe</option></select>
           <div class="note" style="margin:2px 0 0" id="fEuroNote">Si sceglie ora e non si può più cambiare dopo il primo salvataggio.</div></div>
         <div><label>Nome squadra</label><input id="fTeam" maxlength="80" placeholder="es. FC Esempio"></div>
+        <div style="grid-column: 1 / -1"><label>Mercati</label><textarea id="fMercati" rows="3" maxlength="2000" placeholder="Informazioni sulle sessioni di mercato (testo libero)" style="width:100%;min-height:64px"></textarea></div>
         <div><label id="fStartLbl">Giornata di inizio lega (1–38)</label><input id="fStart" inputmode="numeric" maxlength="2" value="1">
           <div class="note" style="margin:2px 0 0" id="fStartNote">Giornata di Serie A che per questa lega è la 1ª giornata. I risultati si inseriscono da qui in poi.</div></div>
         <div id="dFactorBox"><label>D-factor (solo leghe Classic)</label>
@@ -1653,7 +1654,8 @@ function standingsTip(t) {
 // ---- Dati facoltativi della lega (asta, quote, premi) ----
 const eur = (n) => "€ " + Number(n).toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const INFO_KEYS = ["date", "part", "type", "mode", "cred", "fee", "p1", "p2", "p3", "admin", "flagAdmin", "notes"];
-const hasInfo = (t) => !!t.info && INFO_KEYS.some((k) => t.info[k] != null && t.info[k] !== "");
+const hasMercati = (t) => typeof t.mercati === "string" && t.mercati.trim() !== "";
+const hasInfo = (t) => hasMercati(t) || (!!t.info && INFO_KEYS.some((k) => t.info[k] != null && t.info[k] !== ""));
 function infoTip(t) {
   const i = t.info || {};
   const L = [];
@@ -1663,6 +1665,7 @@ function infoTip(t) {
   add("Quota", i.fee != null ? eur(i.fee) : null);
   if (i.p1 != null || i.p2 != null || i.p3 != null) add("Premi", [["1°", i.p1], ["2°", i.p2], ["3°", i.p3]].map(([l, v]) => `${l} ${v != null ? eur(v) : "–"}`).join(" · "));
   add("Admin", i.admin); if (i.flagAdmin === true) add("Flag Admin", "T"); add("Note", i.notes);
+  if (hasMercati(t)) L.push(`<div><span class="muted">Mercati:</span> <b>${esc(t.mercati.trim()).replace(/\n/g, "<br>")}</b></div>`); // sempre l'ultima riga
   return L.length ? `<hr>${L.join("")}` : "";
 }
 function renderSummary() {
@@ -1829,6 +1832,7 @@ function startEdit(team) {
   $("fLeague").value = team ? team.leagueName : "";
   $("fType").value = team ? team.leagueType : "Classic";
   $("fTeam").value = team ? team.teamName : "";
+  $("fMercati").value = team && team.mercati ? team.mercati : "";
   $("fStart").value = team ? Results.startOf(team) : 1;
   $("fDFactor").checked = !!(team && team.dFactor && team.leagueType !== "Mantra");
   syncDFactor();
@@ -1900,6 +1904,7 @@ $("btnSaveTeam").addEventListener("click", async () => {
   const start = Results.parseIntIn($("fStart").value, 1, maxStart);
   if (start === null || Number.isNaN(start)) return msg(`La giornata di inizio deve essere un numero da 1 a ${maxStart}.`, "err");
   data.startRound = start;
+  data.mercati = $("fMercati").value.trim() || null;
   try { data.info = readInfo(); } catch (e) { $("infoBox").open = true; return msg(e.message, "err"); }
   try {
     if (state.editingId) {
@@ -2315,6 +2320,26 @@ function fillPosOptions() {
   $("rPos").value = rs.pos;
   if ($("rPos").value !== rs.pos) { rs.pos = ""; $("rPos").value = ""; }
 }
+// Andamento per giornata della % di vittorie / pareggi / sconfitte (tooltip sui contatori V/P/S)
+function trendTip(base, hot) {
+  const max = Math.max(Results.MAX_ROUND, Results.EURO_ROUNDS), pts = [];
+  for (let n = 1; n <= max; n++) { const c = Results.countsForRound(base, { sa: n, el: n }); if (c.total) pts.push({ n, W: c.W / c.total * 100, D: c.D / c.total * 100, L: c.L / c.total * 100, total: c.total }); }
+  if (pts.length < 1) return `<div class="tip-h">Andamento per giornata</div><div class="muted">Nessun risultato inserito.</div>`;
+  const w = 280, h = 130, l = 30, rgt = 8, top = 8, bot = 22, iw = w - l - rgt, ih = h - top - bot;
+  const lo = pts[0].n, hi = pts[pts.length - 1].n;
+  const X = (n) => l + (hi === lo ? iw / 2 : (n - lo) / (hi - lo) * iw), Y = (v) => top + ih - v / 100 * ih;
+  const col = { W: "var(--win)", D: "var(--draw)", L: "var(--loss)" }, nm = { W: "Vittorie", D: "Pareggi", L: "Sconfitte" };
+  const grid = [0, 50, 100].map((v) => `<line x1="${l}" x2="${w - rgt}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" stroke-opacity=".18"/><text x="${l - 4}" y="${Y(v) + 3}" font-size="9" text-anchor="end" fill="currentColor" fill-opacity=".7">${v}%</text>`).join("");
+  const step = Math.max(1, Math.ceil(pts.length / 9));
+  const xl = pts.filter((p, i) => i % step === 0 || i === pts.length - 1).map((p) => `<text x="${X(p.n)}" y="${h - 8}" font-size="9" text-anchor="middle" fill="currentColor" fill-opacity=".7">${p.n}</text>`).join("");
+  const line = (k) => `<polyline fill="none" stroke="${col[k]}" stroke-width="${k === hot ? 2.6 : 1.5}" stroke-opacity="${hot && k !== hot ? .55 : 1}" points="${pts.map((p) => `${X(p.n).toFixed(1)},${Y(p[k]).toFixed(1)}`).join(" ")}"/>` + pts.map((p) => `<circle cx="${X(p.n).toFixed(1)}" cy="${Y(p[k]).toFixed(1)}" r="${k === hot ? 2.6 : 1.8}" fill="${col[k]}"/>`).join("");
+  const tot = pts.reduce((a, p) => ({ W: a.W + p.W * p.total / 100, D: a.D + p.D * p.total / 100, L: a.L + p.L * p.total / 100, t: a.t + p.total }), { W: 0, D: 0, L: 0, t: 0 });
+  const pc = (v) => Math.round(v / tot.t * 100) + "%";
+  return `<div class="tip-h">Andamento % per giornata</div>
+    <svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="Andamento percentuale di vittorie, pareggi e sconfitte per giornata">${grid}${xl}${["L", "D", "W"].map(line).join("")}</svg>
+    <div class="small">${["W", "D", "L"].map((k) => `<span style="color:${col[k]}">●</span> ${nm[k]} ${pc(tot[k])}`).join(" &nbsp; ")}</div>
+    <div class="muted small">Giornate ${lo}–${hi} · % sulle leghe con risultato in ogni giornata (Serie A ed Euroleghe con lo stesso numero)</div>`;
+}
 function resSummaryHtml() {
   const base = resFiltered();
   const rounds = resRounds();
@@ -2323,7 +2348,7 @@ function resSummaryHtml() {
   const parts = [];
   if (hasSa || !hasEl) parts.push(`Serie A <b>${rounds.sa}</b>${rounds.sa === Results.latestRound(state.teams, false) ? " (ultima valorizzata)" : ""}`);
   if (hasEl) parts.push(`Euroleghe <b>${rounds.el}</b>${rounds.el === Results.latestRound(state.teams, true) ? " (ultima valorizzata)" : ""}`);
-  const chip = (o, label) => `<button class="sumchip ${o} ${rs.outcome === o ? "on" : ""}" data-o="${o}" title="Mostra solo le leghe con ${label.toLowerCase()} in questa giornata">${label}<b>${c[o]}</b></button>`;
+  const chip = (o, label) => `<button class="sumchip ${o} ${rs.outcome === o ? "on" : ""}" data-o="${o}" data-tip="${esc(trendTip(base, o) + `<div class="muted small">Clic: mostra solo le leghe con ${label.toLowerCase()} in questa giornata</div>`)}">${label}<b>${c[o]}</b></button>`;
   return `<span class="muted">Giornata ${parts.join(" · ")} · ${c.total} ${c.total === 1 ? "risultato" : "risultati"}:</span>${chip("W", "Vinte")}${chip("D", "Pareggiate")}${chip("L", "Perse")}${rs.outcome ? '<button class="btn secondary sm" data-o="">Mostra tutte</button>' : ""}`;
 }
 function scoreInputs(t, round, r) {
