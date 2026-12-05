@@ -215,6 +215,9 @@
   .login { text-align: center; padding: 80px 20px; }
   .login h2 { font-size: 28px; }
   .cap { color: var(--accent2); font-weight: 700; }
+  .swlbl { position: relative; display: inline-block; cursor: pointer; }
+  .swlbl select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+  .swlbl span { border-bottom: 1px dashed var(--muted, #8aa); }
   .cap.vice { opacity: .8; font-size: 12px; border: 1px solid currentColor; border-radius: 4px; padding: 0 3px; }
   .cvb { white-space: nowrap; margin-left: 4px; }
   .cv { padding: 0 5px; margin-right: 2px; font-size: 11px; line-height: 16px; border: 1px solid var(--line, #555); background: transparent; color: inherit; border-radius: 4px; cursor: pointer; }
@@ -2142,7 +2145,7 @@ function renderProposal(team, { result, meta }) {
   const age = listoneAge(meta.euro);
   $("proposalBox").innerHTML = `
     <div id="deadline" class="banner" data-ts="${meta.deadline || ""}">${deadlineHtml(meta)}</div>
-    <div class="row"><h2 class="grow" style="margin:0">${esc(team.teamName)} <span class="badge ${esc(team.leagueType)}">${esc(team.leagueType)}</span>${meta.euro ? ' <span class="badge EL">Euroleghe</span>' : ""}</h2>
+    <div class="row"><h2 class="grow" style="margin:0"><label class="swlbl" title="Cambia squadra / lega"><span>${esc(team.teamName)} ▾</span><select id="teamSwitch" aria-label="Scegli squadra e lega">${state.teams.map((x) => `<option value="${esc(x.id)}" ${x.id === team.id ? "selected" : ""}>${esc(x.leagueName)} — ${esc(x.teamName)}</option>`).join("")}</select></label> <span class="badge ${esc(team.leagueType)}">${esc(team.leagueType)}</span>${meta.euro ? ' <span class="badge EL">Euroleghe</span>' : ""}</h2>
       <button class="btn secondary" id="btnRefresh">Ricarica dati online</button>
       <button class="btn secondary" id="btnBack">Squadre</button></div>
     <p class="muted small">${esc(team.leagueName)}${meta.round ? " · giornata " + meta.round : ""} · dati online del ${esc(upd)}${age ? " · Listone del " + esc(age.text) : ""}</p>
@@ -2188,11 +2191,31 @@ function renderProposal(team, { result, meta }) {
       La titolarità non entra nel FV: serve a escludere indisponibili e squalificati dalla formazione e a segnalare i rischi.
       È un supporto alla decisione, non una garanzia di punteggio.</p>`}`;
   tickDeadline(); clearInterval(deadlineTimer); deadlineTimer = setInterval(tickDeadline, 60000);
+  $("teamSwitch").addEventListener("change", (e) => { const t = state.teams.find((x) => x.id === e.target.value); if (t && t.id !== team.id) propose(t); });
   $("btnRefresh").addEventListener("click", () => propose(team, true));
   $("btnBack").addEventListener("click", () => show("teams"));
   $("btnEditLineup").addEventListener("click", () => startLineupEdit(team, { result, meta }));
   if ($("btnRestoreOpt")) $("btnRestoreOpt").addEventListener("click", () => propose(team, false, { discard: true }));
 }
+
+// ---- Swipe sulla pagina Formazione: sinistra = squadra successiva, destra = precedente ----
+(() => {
+  const view = $("v-proposal");
+  let x0 = null, y0 = 0, t0 = 0, blocked = false;
+  view.addEventListener("touchstart", (e) => {
+    const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; t0 = Date.now();
+    // niente swipe da campi/menu, dalla modalità modifica o da elementi scorrevoli in orizzontale
+    blocked = e.touches.length > 1 || !!ed || !!e.target.closest("input, select, textarea, svg") || [...document.querySelectorAll("#v-proposal .tablewrap")].some((w) => w.contains(e.target) && w.scrollWidth > w.clientWidth + 2);
+  }, { passive: true });
+  view.addEventListener("touchend", (e) => {
+    if (x0 === null) return;
+    const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0, fast = Date.now() - t0 < 700;
+    x0 = null;
+    if (blocked || !fast || Math.abs(dx) < 70 || Math.abs(dx) < 1.8 * Math.abs(dy) || !state.lastTeam) return;
+    const i = state.teams.findIndex((x) => x.id === state.lastTeam.id), n = state.teams[i + (dx < 0 ? 1 : -1)];
+    if (n) propose(n);
+  }, { passive: true });
+})();
 
 // ---- Modifica manuale della formazione (tocca un giocatore, poi un altro: si scambiano) ----
 let ed = null;
