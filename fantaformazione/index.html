@@ -98,7 +98,8 @@
   .res.L { background: rgba(248,113,113,.15); border-color: var(--loss); color: var(--loss); }
   .reslist { display: inline-flex; gap: 4px; flex-wrap: wrap; align-items: center; }
   .tres { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-  #v-results .ncol { width: 76px; min-width: 76px; }
+  #v-results .ncol { width: 58px; min-width: 52px; }
+  #v-results th, #v-results td { padding-left: 6px; padding-right: 6px; }
   .ro[data-tip] { cursor: help; }
   table.stt { border-collapse: collapse; margin-top: 4px; }
   table.stt td { padding: 1px 8px 1px 0; font-size: 12px; border: 0; text-align: left; }
@@ -143,7 +144,9 @@
   #v-results th.ocol { width: 30px; padding-left: 6px; padding-right: 0; }
   #v-results td:first-child { padding-left: 6px; padding-right: 0; }
   #v-results th.lgh, #v-results td.lg { width: 190px; padding-left: 4px; }
-  #v-results th.c-last, #v-results td.lastc { padding-left: 48px; }
+  #v-results th.c-last, #v-results td.lastc { padding-left: 10px; padding-right: 4px; white-space: nowrap; }
+  #v-results td.lastc .reslist { flex-wrap: nowrap; gap: 3px; }
+  #v-results td.lastc .res { min-width: 0; padding: 2px 5px; }
   #v-results th.gcol { width: 96px; }
   #v-results .sc2 input { width: 2.2em; }
   .lgn { cursor: help; }
