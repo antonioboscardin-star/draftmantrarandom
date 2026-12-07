@@ -160,7 +160,8 @@
   }
   @media (max-width: 520px) {
     #v-results table.compact th:nth-child(4), #v-results table.compact td:nth-child(4),
-    #v-results table.compact th:nth-child(6), #v-results table.compact td:nth-child(6) { display: none; }
+    #v-results table.compact th:nth-child(6), #v-results table.compact td:nth-child(6),
+    #v-results table.compact th:nth-child(7), #v-results table.compact td:nth-child(7) { display: none; }
     #v-results .ncol { width: 40px; min-width: 0; }
     #v-results td:nth-child(2) { max-width: none; }
   }
@@ -311,7 +312,7 @@
     </div>
     <div class="sumbar" id="resSummary"></div>
     <div class="tablewrap"><table class="compact">
-      <thead><tr><th class="ocol" title="Ordine delle leghe: usa le frecce (viene ricordato)"></th><th class="lgh">Lega</th><th class="ctr ncol" title="Posizione in classifica (si modifica con la matita)">Pos.</th><th class="ctr ncol" title="Punti di distanza dal podio (si modifica con la matita)">Dist. podio</th><th class="ctr ncol" title="3 punti a vittoria, 1 a pareggio (calcolati dai risultati inseriti)">Punti</th><th class="ctr ncol" title="Partite giocate: numero di giornate con il risultato salvato">PG</th><th class="c-last ctr" title="Ultimi 5 risultati">Ultimi risultati</th><th class="ctr gcol" id="rRoundHead" title="Risultato della giornata selezionata (Serie A per le leghe normali, Euroleghe per le Euroleghe): gol miei - gol avversario (modificabile)">Giornata</th><th></th></tr></thead>
+      <thead><tr><th class="ocol" title="Ordine delle leghe: usa le frecce (viene ricordato)"></th><th class="lgh">Lega</th><th class="ctr ncol" title="Posizione in classifica (si modifica con la matita)">Pos.</th><th class="ctr ncol" title="Punti di distanza dal podio (si modifica con la matita)">Dist. podio</th><th class="ctr ncol" title="3 punti a vittoria, 1 a pareggio (calcolati dai risultati inseriti)">Punti</th><th class="ctr ncol" title="Partite giocate: numero di giornate con il risultato salvato">PG</th><th class="ctr ncol" title="Fantamedia: FP della classifica diviso le giornate giocate (PG). Vuota se la classifica non ha FP.">FM</th><th class="c-last ctr" title="Ultimi 5 risultati">Ultimi risultati</th><th class="ctr gcol" id="rRoundHead" title="Risultato della giornata selezionata (Serie A per le leghe normali, Euroleghe per le Euroleghe): gol miei - gol avversario (modificabile)">Giornata</th><th></th></tr></thead>
       <tbody id="resRows"></tbody>
     </table></div>
     <p class="note" id="resNote"></p>
@@ -1648,11 +1649,17 @@ const standingsOf = (t) => (Array.isArray(t.classifica) ? t.classifica : []).fil
 // campo "altreCompetizioni" (stringa, scritto da fantahub), mostrato in fondo al tooltip della classifica
 const altreOf = (t) => { const v = t.altreCompetizioni != null ? t.altreCompetizioni : t.info && t.info.altreCompetizioni; return v == null || String(v).trim() === "" ? "" : String(v).trim(); };
 const altreHtml = (t) => (altreOf(t) ? `<hr><div><span class="muted">Altre competizioni:</span> <b>${esc(altreOf(t))}</b></div>` : "");
+// FM = fantamedia = FP (fantapunti totali, dalla classifica) / giornate giocate (PG = risultati salvati). Vuoto se FP o PG mancano.
+const fpOf = (x) => (x && x.FP != null && x.FP !== "" && Number.isFinite(Number(x.FP)) ? Number(x.FP) : null);
+const fmOf = (x, played) => { const fp = fpOf(x); return fp != null && played > 0 ? fp / played : null; };
+const fm2 = (v) => v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const myStanding = (t) => standingsOf(t).find((x) => String(x.squadra || "").trim().toLowerCase() === String(t.teamName || "").trim().toLowerCase()) || null;
 function standingsTip(t) {
   const st = standingsOf(t);
   if (!st.length) return `<div class="tip-h">${esc(t.leagueName)}</div><div class="muted">Classifica non inserita: aggiungila con la matita ✎</div>` + altreHtml(t);
   const mine = String(t.teamName || "").trim().toLowerCase();
-  return `<div class="tip-h">Classifica · ${esc(t.leagueName)}</div><table class="stt">${st.map((x) => `<tr class="${String(x.squadra || "").trim().toLowerCase() === mine ? "me" : ""}"><td class="n">${x.pos}°</td><td>${esc(x.squadra || "")}</td><td class="n"><b>${x.Pt == null ? "–" : x.Pt}</b></td></tr>`).join("")}</table>` + altreHtml(t);
+  const played = Results.summarize(t).played, showFm = played > 0 && st.some((x) => fpOf(x) != null);
+  return `<div class="tip-h">Classifica · ${esc(t.leagueName)}</div>${showFm ? `<div class="muted small">FM = FP / ${played} giornate giocate</div>` : ""}<table class="stt">${st.map((x) => `<tr class="${String(x.squadra || "").trim().toLowerCase() === mine ? "me" : ""}"><td class="n">${x.pos}°</td><td>${esc(x.squadra || "")}</td><td class="n"><b>${x.Pt == null ? "–" : x.Pt}</b></td>${showFm ? `<td class="n muted">${fmOf(x, played) != null ? "FM " + fm2(fmOf(x, played)) : ""}</td>` : ""}</tr>`).join("")}</table>` + altreHtml(t);
 }
 // ---- Dati facoltativi della lega (asta, quote, premi) ----
 const eur = (n) => "€ " + Number(n).toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -2407,11 +2414,12 @@ function renderResults() {
       <td class="ctr ncol gap-c"><span class="ro" data-tip="${esc(standingsTip(t))}" tabindex="0">${t.podiumGap != null ? t.podiumGap : "–"}</span></td>
       <td class="ctr ncol pts"><b>${sm.played ? sm.points : "–"}</b></td>
       <td class="ctr ncol pg">${sm.played}</td>
+      <td class="ctr ncol fm-c">${(() => { const v = fmOf(myStanding(t), sm.played); return v != null ? `<span class="ro" data-tip="${esc(`<div class="tip-h">Fantamedia ${fm2(v)}</div><div class="muted">FP ${fpOf(myStanding(t))} / ${sm.played} giornate giocate</div>`)}" tabindex="0">${fm2(v)}</span>` : "–"; })()}</td>
       <td class="c-last lastc ctr">${sm.last5.length ? `<span class="reslist">${sm.last5.map((x) => resChip(x, t)).join("")}</span>` : '<span class="muted">–</span>'}</td>
       <td class="ctr">${scoreInputs(t, round, r)}</td>
       <td class="ctr"><button class="btn secondary icon" data-edit="${esc(t.id)}" title="${editing ? "Chiudi" : "Modifica tutte le giornate"}" aria-label="Modifica tutte le giornate">${editing ? "×" : "✎"}</button></td></tr>
-      ${editing ? `<tr class="edrow"><td colspan="9">${resEditorHtml(t)}</td></tr>` : ""}`;
-  }).join("") || `<tr><td colspan="9" class="muted">${all.length ? "Nessuna lega con questi filtri." : "Nessuna squadra: aggiungila da Le mie squadre."}</td></tr>`;
+      ${editing ? `<tr class="edrow"><td colspan="10">${resEditorHtml(t)}</td></tr>` : ""}`;
+  }).join("") || `<tr><td colspan="10" class="muted">${all.length ? "Nessuna lega con questi filtri." : "Nessuna squadra: aggiungila da Le mie squadre."}</td></tr>`;
   $("resNote").textContent = "Il risultato della giornata si modifica direttamente nella tabella (si salva da solo); posizione, distanza dal podio e classifica con la matita ✎. Passa sopra Pos. o Dist. podio per vedere la classifica completa. Punti = 3 per vittoria, 1 per pareggio, dalla giornata di inizio della lega. Le frecce ▲▼ cambiano l'ordine delle leghe, che viene ricordato.";
 }
 function resRefresh() { rs.editing = null; renderResults(); }
@@ -2535,13 +2543,14 @@ $("resRows").addEventListener("click", async (e) => {
     if (Number.isNaN(position)) throw new Error("La posizione deve essere un numero da 1 a 99.");
     if (Number.isNaN(podiumGap)) throw new Error("La distanza dal podio deve essere un numero intero di punti (0 o più).");
     const classifica = [];
+    const oldRow = new Map(standingsOf(t).map((x) => [String(x.squadra || "").trim().toLowerCase(), x])); // conserva i campi non modificabili qui (FP, id…)
     for (const row of document.querySelectorAll("#edStand .stedit")) {
       const g = (k) => row.querySelector(`[data-st="${k}"]`).value.trim();
       if (!g("pos") && !g("name") && !g("pts")) continue;
       const pos = Results.parseIntIn(g("pos"), 1, 99), pts = Results.parseIntIn(g("pts"), 0, 9999);
       if (pos === null || Number.isNaN(pos) || Number.isNaN(pts)) throw new Error("Classifica: posizione (1-99) e punti (numero intero) devono essere numeri validi.");
       if (!g("name")) throw new Error("Classifica: manca il nome di una squadra.");
-      classifica.push({ pos, squadra: g("name").slice(0, 60), Pt: pts });
+      classifica.push({ ...(oldRow.get(g("name").toLowerCase()) || {}), pos, squadra: g("name").slice(0, 60), Pt: pts });
     }
     classifica.sort((a, b) => a.pos - b.pos);
     await updateDoc(doc(db, "users", state.user.uid, "teams", t.id), { results: [...kept, ...fresh], position, podiumGap, classifica, updatedAt: serverTimestamp() });
