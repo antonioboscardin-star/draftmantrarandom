@@ -1905,7 +1905,9 @@ function readInfo() {
   return info;
 }
 $("btnSaveTeam").addEventListener("click", async () => {
-  const players = state.roster.map((r) => ({ id: r.player.id, name: r.player.name }));
+  const oldTeam = state.editingId ? state.teams.find((t) => t.id === state.editingId) : null;
+  const oldPl = new Map(((oldTeam && oldTeam.players) || []).map((p) => [p.id, p]));
+  const players = state.roster.map((r) => ({ ...(oldPl.get(r.player.id) || {}), id: r.player.id, name: r.player.name })); // conserva eventuali campi extra del giocatore
   const data = {
     leagueName: $("fLeague").value.trim(), leagueType: $("fType").value, euroleghe: state.editEuro, teamName: $("fTeam").value.trim(), dFactor: $("fType").value === "Classic" && $("fDFactor").checked,
     players, updatedAt: serverTimestamp(),
@@ -1916,11 +1918,16 @@ $("btnSaveTeam").addEventListener("click", async () => {
   data.startRound = start;
   data.mercati = $("fMercati").value.trim() || null;
   try { data.info = readInfo(); } catch (e) { $("infoBox").open = true; return msg(e.message, "err"); }
+  // "info": tengo i campi che non gestisce questo modulo (scritti da altre app), sostituisco solo quelli del form
+  if (oldTeam && oldTeam.info && typeof oldTeam.info === "object") {
+    const extra = Object.fromEntries(Object.entries(oldTeam.info).filter(([k]) => !INFO_KEYS.includes(k)));
+    data.info = { ...extra, ...data.info };
+  }
   try {
     if (state.editingId) {
       const old = state.teams.find((t) => t.id === state.editingId);
-      // classifica e risultati restano quelli già salvati
-      await setDoc(doc(db, "users", state.user.uid, "teams", state.editingId), { ...data, position: old.position ?? null, podiumGap: old.podiumGap ?? null, classifica: old.classifica || [], results: old.results || [], sortOrder: old.sortOrder ?? null, lastProposal: old.lastProposal ?? null, createdAt: old.createdAt || serverTimestamp() });
+      // updateDoc: scrive SOLO i campi di questo modulo; classifica, risultati, altreCompetizioni, competizione* e ogni altro campo (anche di altre app) restano com'erano
+      await updateDoc(doc(db, "users", state.user.uid, "teams", state.editingId), data);
     } else {
       await addDoc(collection(db, "users", state.user.uid, "teams"), { ...data, position: null, podiumGap: null, results: [], sortOrder: state.teams.length, createdAt: serverTimestamp() });
     }
@@ -2492,7 +2499,7 @@ $("resRows").addEventListener("change", async (e) => {
   if ((my === null) !== (opp === null)) { $("resSaved").textContent = "Inserisci sia i tuoi gol sia quelli dell'avversario per salvare il risultato."; return; }
   const rest = (t.results || []).filter((r) => r && r.round !== round);
   const prev = (t.results || []).find((x) => x && x.round === round);
-  t.results = my === null ? rest : [...rest, { round, my, opp, ...(prev && prev.punteggio != null ? { punteggio: prev.punteggio } : {}) }];
+  t.results = my === null ? rest : [...rest, { ...(prev || {}), round, my, opp }];
   refreshResRow(t);
   await persistTeam(t, { results: t.results });
 });
@@ -2536,13 +2543,16 @@ $("resRows").addEventListener("click", async (e) => {
       const raw = document.querySelector(`input.pn[data-r="${n}"]`).value.trim().replace(",", ".");
       const punteggio = raw === "" ? null : Number(raw);
       if (punteggio !== null && !Number.isFinite(punteggio)) throw new Error(`Giornata ${cal} ${n}: il punteggio deve essere un numero (es. 61,5).`);
-      fresh.push(punteggio === null ? { round: n, my, opp } : { round: n, my, opp, punteggio });
+      const prevR = { ...((t.results || []).find((x) => x && x.round === n) || {}) }; // conserva i campi extra del risultato
+      delete prevR.punteggio;
+      fresh.push(punteggio === null ? { ...prevR, round: n, my, opp } : { ...prevR, round: n, my, opp, punteggio });
     }
-    const kept = (t.results || []).filter((r) => r && r.round < st); // risultati prima della giornata di inizio: restano salvati
+    const kept = (t.results || []).filter((r) => r && !(r.round >= st && r.round <= Results.maxOf(t))); // fuori dall'intervallo modificabile: restano come sono
     const position = Results.parseIntIn($("edPos").value, 1, 99), podiumGap = Results.parseIntIn($("edGap").value, 0, 999);
     if (Number.isNaN(position)) throw new Error("La posizione deve essere un numero da 1 a 99.");
     if (Number.isNaN(podiumGap)) throw new Error("La distanza dal podio deve essere un numero intero di punti (0 o più).");
     const classifica = [];
+    const oldPos = new Map(standingsOf(t).map((x) => [x.pos, x]));
     const oldRow = new Map(standingsOf(t).map((x) => [String(x.squadra || "").trim().toLowerCase(), x])); // conserva i campi non modificabili qui (FP, id…)
     for (const row of document.querySelectorAll("#edStand .stedit")) {
       const g = (k) => row.querySelector(`[data-st="${k}"]`).value.trim();
@@ -2550,7 +2560,8 @@ $("resRows").addEventListener("click", async (e) => {
       const pos = Results.parseIntIn(g("pos"), 1, 99), pts = Results.parseIntIn(g("pts"), 0, 9999);
       if (pos === null || Number.isNaN(pos) || Number.isNaN(pts)) throw new Error("Classifica: posizione (1-99) e punti (numero intero) devono essere numeri validi.");
       if (!g("name")) throw new Error("Classifica: manca il nome di una squadra.");
-      classifica.push({ ...(oldRow.get(g("name").toLowerCase()) || {}), pos, squadra: g("name").slice(0, 60), Pt: pts });
+      const old = oldRow.get(g("name").toLowerCase()) || oldPos.get(pos) || {};
+      classifica.push({ ...old, pos, squadra: g("name").slice(0, 60), Pt: pts });
     }
     classifica.sort((a, b) => a.pos - b.pos);
     await updateDoc(doc(db, "users", state.user.uid, "teams", t.id), { results: [...kept, ...fresh], position, podiumGap, classifica, updatedAt: serverTimestamp() });
