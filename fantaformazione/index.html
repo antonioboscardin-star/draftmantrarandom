@@ -62,6 +62,7 @@
   .tcard > .row { flex-wrap: nowrap; }
   .tcard > .row > strong { min-width: 70px; flex: 1 1 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tcard > .row > .badge { flex: 0 0 auto; white-space: nowrap; }
+  .ripr { margin-top:4px; }
   details.info > summary { cursor: pointer; font-weight: 600; color: var(--accent); }
   .tcard .lp .grow { min-width: 0; }
   button.btn.two { padding: 4px 10px; font-size: 12px; line-height: 1.15; text-align: center; flex: 0 0 auto; }
@@ -297,6 +298,7 @@
   <section id="v-teams" class="hidden">
     <div class="pagehead"><h2>Le mie squadre</h2><button class="btn" id="btnAddTeam" title="Aggiungi squadra">+ Aggiungi squadra</button><button class="btn secondary" id="btnEditTeam" title="Scegli la squadra da modificare">✎ Modifica</button><button class="btn danger" id="btnDelTeam" title="Scegli la squadra da eliminare">🗑 Elimina</button><button class="btn secondary" id="btnOptAll" title="Calcola la migliore formazione per tutte le squadre e la salva come ultima proposta">Ottimizza formazioni</button><button class="btn secondary" id="btnClearProps" title="Cancella l'ultima formazione proposta di tutte le squadre">Pulisci formazioni proposte</button></div>
     <dialog id="pickDlg"><h3 id="pickTitle" style="margin-top:0"></h3><div id="pickList"></div><div class="row" style="margin-top:8px"><button class="btn secondary" id="pickCancel">Annulla</button></div></dialog>
+    <div id="ripBox2" class="tsum hidden" style="display:block"></div>
     <div id="teamsSummary" class="tsum hidden"></div>
     <div id="teamsList" class="grid"></div>
     <p id="teamsEmpty" class="muted hidden">Nessuna squadra caricata. Crea la prima con "+ Aggiungi squadra".</p>
@@ -328,36 +330,57 @@
   <section id="v-edit" class="hidden">
     <h2 id="editTitle">Nuova squadra</h2>
     <div class="card">
-      <div class="grid">
-        <div><label>Nome lega</label><input id="fLeague" maxlength="80" placeholder="es. Lega degli Amici"></div>
-        <div><label>Tipologia lega</label>
-          <select id="fType"><option>Classic</option><option>Mantra</option></select></div>
-        <div><label>Campionato</label>
-          <select id="fEuro"><option value="no">SerieA</option><option value="si">Euroleghe</option></select>
-          <div class="note" style="margin:2px 0 0" id="fEuroNote">Si sceglie ora e non si può più cambiare dopo il primo salvataggio.</div></div>
-        <div><label>Nome squadra</label><input id="fTeam" maxlength="80" placeholder="es. FC Esempio"></div>
-        <div style="grid-column: 1 / -1"><label>Mercati</label><textarea id="fMercati" rows="3" maxlength="2000" placeholder="Informazioni sulle sessioni di mercato (testo libero)" style="width:100%;min-height:64px"></textarea></div>
-        <div><label id="fStartLbl">Giornata di inizio lega (1–38)</label><input id="fStart" inputmode="numeric" maxlength="2" value="1">
-          <div class="note" style="margin:2px 0 0" id="fStartNote">Giornata di Serie A che per questa lega è la 1ª giornata. I risultati si inseriscono da qui in poi.</div></div>
-        <div id="dFactorBox"><label>D-factor (solo leghe Classic)</label>
-          <label style="display:flex;align-items:center;gap:8px;margin:0;font-weight:400"><input type="checkbox" id="fDFactor" style="width:auto"> attivo in questa lega</label>
-          <div class="note" style="margin:2px 0 0">Se attivo, i moduli con almeno 4 difensori ricevono un bonus sul totale (predefinito 0,5 punti).</div></div>
-      </div>
+      <div class="grid"><div style="grid-column: 1 / -1"><label>Nome lega</label><input id="fLeague" maxlength="80" placeholder="es. Lega degli Amici"></div></div>
 
-      <details class="info" id="infoBox" style="margin-top:14px">
-        <summary>Dati della lega (facoltativi)</summary>
+      <details class="info" id="datiBox" style="margin-top:10px">
+        <summary>Dati lega</summary>
+        <div class="grid" style="margin-top:6px">
+          <div><label>Nome squadra</label><input id="fTeam" maxlength="80" placeholder="es. FC Esempio"></div>
+          <div><label>Tipologia lega</label>
+            <select id="fType"><option>Classic</option><option>Mantra</option></select></div>
+          <div><label>Campionato</label>
+            <select id="fEuro"><option value="no">SerieA</option><option value="si">Euroleghe</option></select>
+            <div class="note" style="margin:2px 0 0" id="fEuroNote">Si sceglie ora e non si può più cambiare dopo il primo salvataggio.</div></div>
+          <div style="grid-column: 1 / -1"><label>Mercati</label><textarea id="fMercati" rows="3" maxlength="2000" placeholder="Informazioni sulle sessioni di mercato (testo libero)" style="width:100%;min-height:64px"></textarea></div>
+          <div><label id="fStartLbl">Giornata di inizio lega (1–38)</label><input id="fStart" inputmode="numeric" maxlength="2" value="1">
+            <div class="note" style="margin:2px 0 0" id="fStartNote">Giornata di Serie A che per questa lega è la 1ª giornata. I risultati si inseriscono da qui in poi.</div></div>
+          <div id="dFactorBox"><label>D-factor (solo leghe Classic)</label>
+            <label style="display:flex;align-items:center;gap:8px;margin:0;font-weight:400"><input type="checkbox" id="fDFactor" style="width:auto"> attivo in questa lega</label>
+            <div class="note" style="margin:2px 0 0">Se attivo, i moduli con almeno 4 difensori ricevono un bonus sul totale (predefinito 0,5 punti).</div></div>
+        </div>
+      </details>
+
+      <details class="info" id="astaBox" style="margin-top:10px">
+        <summary>Asta iniziale (facoltativa)</summary>
         <div class="grid" style="margin-top:6px">
           <div><label>Data asta</label><input type="date" id="iDate"></div>
           <div><label>Numero partecipanti</label><input id="iPart" inputmode="numeric" maxlength="3"></div>
           <div><label>Tipologia asta</label><select id="iType"><option value=""></option><option>Chiamata</option><option>Random</option><option>Draft</option><option>Sbusto</option><option>BusteChiuse</option><option>Listone</option></select></div>
           <div><label>Modalità</label><select id="iMode"><option value=""></option><option>Per Ruolo</option><option>Totale</option></select></div>
           <div><label>Crediti</label><input id="iCred" inputmode="numeric" maxlength="6"></div>
+          <div><label>FantaMedia attesa</label><input id="iFmExp" inputmode="decimal" maxlength="8" placeholder="es. 68,50"></div>
+          <div><label>Posizione in classifica attesa</label><input id="iPosExp" inputmode="numeric" maxlength="3"></div>
+        </div>
+      </details>
+
+      <details class="info" id="quoteBox" style="margin-top:10px">
+        <summary>Quote e Premi (facoltativi)</summary>
+        <div class="grid" style="margin-top:6px">
           <div><label>Quota (€)</label><input id="iFee" inputmode="decimal" maxlength="8"></div>
           <div><label>Premio 1° classificato (€)</label><input id="iP1" inputmode="decimal" maxlength="8"></div>
           <div><label>Premio 2° classificato (€)</label><input id="iP2" inputmode="decimal" maxlength="8"></div>
           <div><label>Premio 3° classificato (€)</label><input id="iP3" inputmode="decimal" maxlength="8"></div>
           <div><label>Admin</label><div class="row" style="margin:0;flex-wrap:nowrap;gap:10px"><input id="iAdmin" maxlength="80" class="grow"><label class="chk" title="Flag Admin (T = spuntato, F = non spuntato)" style="margin:0;white-space:nowrap;display:flex;align-items:center;gap:4px"><input type="checkbox" id="iAdminFlag" style="width:auto"> Flag Admin</label></div></div>
           <div style="grid-column: 1 / -1"><label>Note</label><input id="iNotes" maxlength="300"></div>
+        </div>
+      </details>
+
+      <details class="info" id="ripBox" style="margin-top:10px">
+        <summary>Asta di riparazione (facoltativa)</summary>
+        <div class="grid" style="margin-top:6px">
+          <div><label>Data e ora</label><input type="datetime-local" id="iRDate"></div>
+          <div><label>Tipologia asta di riparazione</label><select id="iRType"><option value=""></option><option>Chiamata</option><option>Random</option><option>Draft</option><option>Sbusto</option><option>BusteChiuse</option><option>Listone</option></select></div>
+          <div style="grid-column: 1 / -1"><label>Note</label><input id="iRNotes" maxlength="300"></div>
         </div>
       </details>
 
@@ -1679,24 +1702,49 @@ function standingsTip(t) {
 }
 // ---- Dati facoltativi della lega (asta, quote, premi) ----
 const eur = (n) => "€ " + Number(n).toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-const INFO_KEYS = ["date", "part", "type", "mode", "cred", "fee", "p1", "p2", "p3", "admin", "flagAdmin", "notes"];
+const INFO_KEYS = ["date", "part", "type", "mode", "cred", "fee", "p1", "p2", "p3", "admin", "flagAdmin", "notes", "fmExp", "posExp", "rDate", "rType", "rNotes"];
 const hasMercati = (t) => typeof t.mercati === "string" && t.mercati.trim() !== "";
-const hasInfo = (t) => hasMercati(t) || (!!t.info && INFO_KEYS.some((k) => t.info[k] != null && t.info[k] !== ""));
+const hasAny = (t, keys) => !!t.info && keys.some((k) => t.info[k] != null && t.info[k] !== "");
+const ASTA_KEYS = ["date", "part", "type", "mode", "cred", "fmExp", "posExp"], QUOTE_KEYS = ["fee", "p1", "p2", "p3", "admin", "flagAdmin", "notes"], RIP_KEYS = ["rDate", "rType", "rNotes"];
+const hasQuote = (t) => hasAny(t, QUOTE_KEYS);
+const hasInfo = (t) => hasMercati(t) || hasAny(t, ASTA_KEYS) || hasAny(t, RIP_KEYS); // tooltip del nome lega
+const hasAnyInfo = (t) => hasInfo(t) || hasQuote(t);
+const fmtRip = (v) => { const d = new Date(v); return isNaN(d) ? "" : d.toLocaleString("it-IT", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }); };
+function tipAdd(L, l, v) { if (v != null && v !== "") L.push(`<div><span class="muted">${l}:</span> <b>${esc(v)}</b></div>`); }
+// nome lega: Asta iniziale + Mercati + Asta di riparazione
 function infoTip(t) {
   const i = t.info || {};
-  const L = [];
-  const add = (l, v) => { if (v != null && v !== "") L.push(`<div><span class="muted">${l}:</span> <b>${esc(v)}</b></div>`); };
+  const L = [], add = (l, v) => tipAdd(L, l, v);
   add("Data asta", i.date ? new Date(i.date + "T12:00:00").toLocaleDateString("it-IT") : null);
   add("Partecipanti", i.part); add("Tipologia asta", i.type); add("Modalità", i.mode); add("Crediti", i.cred);
+  add("FantaMedia attesa", i.fmExp != null ? fm2(i.fmExp) : null); add("Posizione attesa", i.posExp != null ? i.posExp + "°" : null);
+  if (hasMercati(t)) L.push(`<div><span class="muted">Mercati:</span> <b>${esc(t.mercati.trim()).replace(/\n/g, "<br>")}</b></div>`);
+  const R = [];
+  tipAdd(R, "Data e ora", i.rDate ? fmtRip(i.rDate) : null); tipAdd(R, "Tipologia", i.rType); tipAdd(R, "Note", i.rNotes);
+  if (R.length) L.push(`<div class="tip-h" style="margin-top:6px">Asta di riparazione</div>${R.join("")}`);
+  return L.length ? `<hr>${L.join("")}` : "";
+}
+// badge Mantra/Classic: Quote e Premi
+function quoteTip(t) {
+  const i = t.info || {};
+  const L = [], add = (l, v) => tipAdd(L, l, v);
   add("Quota", i.fee != null ? eur(i.fee) : null);
   if (i.p1 != null || i.p2 != null || i.p3 != null) add("Premi", [["1°", i.p1], ["2°", i.p2], ["3°", i.p3]].map(([l, v]) => `${l} ${v != null ? eur(v) : "–"}`).join(" · "));
   add("Admin", i.admin); if (i.flagAdmin === true) add("Flag Admin", "T"); add("Note", i.notes);
-  if (hasMercati(t)) L.push(`<div><span class="muted">Mercati:</span> <b>${esc(t.mercati.trim()).replace(/\n/g, "<br>")}</b></div>`); // sempre l'ultima riga
-  return L.length ? `<hr>${L.join("")}` : "";
+  return L.length ? `<div class="tip-h">Quote e Premi</div>${L.join("")}` : "";
+}
+const badgeHtml = (t) => { const q = quoteTip(t); return `<span class="badge ${esc(t.leagueType)}${q ? " ro" : ""}"${q ? ` data-tip="${esc(q)}" tabindex="0"` : ""}>${esc(t.leagueType)}</span>`; };
+// aste di riparazione nelle prossime 2 settimane
+function renderRip() {
+  const box = $("ripBox2"), now = Date.now(), lim = now + 14 * 86400000;
+  const L = state.teams.map((t) => ({ t, ms: t.info && t.info.rDate ? new Date(t.info.rDate).getTime() : NaN })).filter((x) => Number.isFinite(x.ms) && x.ms >= now && x.ms <= lim).sort((a, b) => a.ms - b.ms);
+  if (!L.length) { box.classList.add("hidden"); box.innerHTML = ""; return; }
+  box.innerHTML = `<b>Aste di riparazione in programma (prossime 2 settimane)</b>` + L.map(({ t }) => `<div class="ripr"><b>${esc(fmtRip(t.info.rDate))}</b> · ${esc(t.leagueName)} <span class="muted">(${esc(t.teamName)})</span>${t.info.rType ? ` · ${esc(t.info.rType)}` : ""}${t.info.rNotes ? ` <span class="muted">— ${esc(t.info.rNotes)}</span>` : ""}</div>`).join("");
+  box.classList.remove("hidden");
 }
 function renderSummary() {
   const box = $("teamsSummary"), ts = state.teams;
-  if (!ts.some(hasInfo)) { box.classList.add("hidden"); return; }
+  if (!ts.some(hasAnyInfo)) { box.classList.add("hidden"); return; }
   const cnt = (f) => { const m = new Map(); ts.forEach((t) => { const k = f(t); if (k) m.set(k, (m.get(k) || 0) + 1); }); return [...m].map(([k, n]) => `${esc(k)} ${n}`).join(" · ") || "–"; };
   const fees = ts.reduce((s, t) => s + (t.info && t.info.fee != null ? t.info.fee : 0), 0);
   let prizes = 0, podium = 0;
@@ -1710,12 +1758,12 @@ function renderSummary() {
   box.classList.remove("hidden");
 }
 function renderTeams() {
-  renderSummary();
+  renderSummary(); renderRip();
   $("teamsEmpty").classList.toggle("hidden", state.teams.length > 0);
   $("teamsList").innerHTML = state.teams.map((t) => {
     const lp = t.lastProposal, sm = Results.summarize(t);
     return `<div class="card tcard">
-      <div class="row" style="margin:0"><strong class="grow">${hasInfo(t) ? `<span class="lgn" data-tip="${esc(`<b>${esc(t.leagueName)}</b>${infoTip(t)}`)}" tabindex="0">${esc(t.leagueName)}</span>` : esc(t.leagueName)}</strong><span class="badge ${esc(t.leagueType)}">${esc(t.leagueType)}</span>${t.euroleghe ? ' <span class="badge EL" title="Lega Euroleghe">EL</span>' : ""}${t.dFactor && t.leagueType === "Classic" ? ' <span class="badge" title="D-factor attivo">D</span>' : ""}</div>
+      <div class="row" style="margin:0"><strong class="grow">${hasInfo(t) ? `<span class="lgn" data-tip="${esc(`<b>${esc(t.leagueName)}</b>${infoTip(t)}`)}" tabindex="0">${esc(t.leagueName)}</span>` : esc(t.leagueName)}</strong>${badgeHtml(t)}${t.euroleghe ? ' <span class="badge EL" title="Lega Euroleghe">EL</span>' : ""}${t.dFactor && t.leagueType === "Classic" ? ' <span class="badge" title="D-factor attivo">D</span>' : ""}</div>
       <div class="tres" style="margin-top:4px"><span class="muted small">${esc(t.teamName)} · ${t.players.length} giocatori</span><span class="pos ro" data-tip="${esc(standingsTip(t))}" tabindex="0">${ordPos(t.position)}</span>
         <span class="muted small ro" data-tip="${esc(standingsTip(t))}" tabindex="0">${sm.played ? sm.points + " pt" : "nessun risultato"}</span>
       </div>
@@ -1868,10 +1916,11 @@ function startEdit(team) {
   $("fEuroNote").textContent = team ? "Non modificabile dopo il primo salvataggio." : "Si sceglie ora e non si può più cambiare dopo il primo salvataggio.";
   syncEuro();
   const i = (team && team.info) || {};
-  const sv = (id, v) => { $(id).value = v == null ? "" : ["iFee", "iP1", "iP2", "iP3"].includes(id) ? String(v).replace(".", ",") : String(v); };
+  const sv = (id, v) => { $(id).value = v == null ? "" : ["iFee", "iP1", "iP2", "iP3", "iFmExp"].includes(id) ? String(v).replace(".", ",") : String(v); };
   sv("iDate", i.date); sv("iPart", i.part); sv("iType", i.type); sv("iMode", i.mode); sv("iCred", i.cred);
+  sv("iFmExp", i.fmExp); sv("iPosExp", i.posExp); sv("iRDate", i.rDate); sv("iRType", i.rType); sv("iRNotes", i.rNotes);
   sv("iFee", i.fee); sv("iP1", i.p1); sv("iP2", i.p2); sv("iP3", i.p3); sv("iAdmin", i.admin); $("iAdminFlag").checked = i.flagAdmin === true; sv("iNotes", i.notes);
-  $("infoBox").open = false;
+  ["datiBox", "astaBox", "quoteBox", "ripBox"].forEach((x) => { $(x).open = false; });
   state.roster = [];
   if (team) team.players.forEach((p) => {
     const found = rosterPool().find((x) => x.id === p.id);
@@ -1915,6 +1964,7 @@ function readInfo() {
   const info = {
     date: $("iDate").value || null, part: num("iPart", "Numero partecipanti", true), type: $("iType").value || null, mode: $("iMode").value || null,
     cred: num("iCred", "Crediti", true), fee: num("iFee", "Quota"), p1: num("iP1", "Premio 1°"), p2: num("iP2", "Premio 2°"), p3: num("iP3", "Premio 3°"),
+    fmExp: num("iFmExp", "FantaMedia attesa"), posExp: num("iPosExp", "Posizione attesa", true), rDate: $("iRDate").value || null, rType: $("iRType").value || null, rNotes: $("iRNotes").value.trim() || null,
     admin: $("iAdmin").value.trim() || null, flagAdmin: $("iAdminFlag").checked ? true : null, notes: $("iNotes").value.trim() || null,
   };
   Object.keys(info).forEach((k) => { if (info[k] === null) delete info[k]; });
@@ -1933,7 +1983,7 @@ $("btnSaveTeam").addEventListener("click", async () => {
   if (start === null || Number.isNaN(start)) return msg(`La giornata di inizio deve essere un numero da 1 a ${maxStart}.`, "err");
   data.startRound = start;
   data.mercati = $("fMercati").value.trim() || null;
-  try { data.info = readInfo(); } catch (e) { $("infoBox").open = true; return msg(e.message, "err"); }
+  try { data.info = readInfo(); } catch (e) { ["astaBox", "quoteBox"].forEach((x) => { $(x).open = true; }); return msg(e.message, "err"); }
   // "info": tengo i campi che non gestisce questo modulo (scritti da altre app), sostituisco solo quelli del form
   if (oldTeam && oldTeam.info && typeof oldTeam.info === "object") {
     const extra = Object.fromEntries(Object.entries(oldTeam.info).filter(([k]) => !INFO_KEYS.includes(k)));
@@ -2444,7 +2494,7 @@ function renderResults() {
     const editing = rs.editing === t.id;
     return `<tr data-id="${esc(t.id)}">
       <td><button class="mv" data-mv="-1" data-id="${esc(t.id)}" title="Sposta su" aria-label="Sposta su" ${i === 0 || rs.sort ? "disabled" : ""}>▲</button><button class="mv" data-mv="1" data-id="${esc(t.id)}" title="Sposta giù" aria-label="Sposta giù" ${i === rows.length - 1 || rs.sort ? "disabled" : ""}>▼</button></td>
-      <td class="lg"><span class="lgn" data-tip="${esc(`<b>${esc(t.teamName)}</b> · ${esc(t.leagueType)}${t.euroleghe ? " · Euroleghe" : ""}${infoTip(t)}`)}" tabindex="0"><b>${esc(t.leagueName)}</b></span> <span class="badge ${esc(t.leagueType)}">${esc(t.leagueType)}</span>${t.euroleghe ? ' <span class="badge EL" title="Lega Euroleghe">EL</span>' : ""}<div class="muted small teamsub">${esc(t.teamName)}${Results.startOf(t) > 1 ? " · da " + (t.euroleghe ? "EL " : "SA ") + Results.startOf(t) : ""}</div></td>
+      <td class="lg"><span class="lgn" data-tip="${esc(`<b>${esc(t.teamName)}</b> · ${esc(t.leagueType)}${t.euroleghe ? " · Euroleghe" : ""}${infoTip(t)}`)}" tabindex="0"><b>${esc(t.leagueName)}</b></span> ${badgeHtml(t)}${t.euroleghe ? ' <span class="badge EL" title="Lega Euroleghe">EL</span>' : ""}<div class="muted small teamsub">${esc(t.teamName)}${Results.startOf(t) > 1 ? " · da " + (t.euroleghe ? "EL " : "SA ") + Results.startOf(t) : ""}</div></td>
       <td class="ctr ncol pos-c"><span class="ro" data-tip="${esc(standingsTip(t))}" tabindex="0">${t.position != null ? t.position + "°" : "–"}</span></td>
       <td class="ctr ncol gap-c"><span class="ro" data-tip="${esc(standingsTip(t))}" tabindex="0">${t.podiumGap != null ? t.podiumGap : "–"}</span></td>
       <td class="ctr ncol pts"><b>${sm.played ? sm.points : "–"}</b></td>
