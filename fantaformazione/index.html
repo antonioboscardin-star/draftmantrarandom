@@ -358,8 +358,8 @@
           <div><label>Tipologia asta</label><select id="iType"><option value=""></option><option>Chiamata</option><option>Random</option><option>Draft</option><option>Sbusto</option><option>BusteChiuse</option><option>Listone</option></select></div>
           <div><label>Modalità</label><select id="iMode"><option value=""></option><option>Per Ruolo</option><option>Totale</option></select></div>
           <div><label>Crediti</label><input id="iCred" inputmode="numeric" maxlength="6"></div>
-          <div><label>FantaMedia attesa</label><input id="iFmExp" inputmode="decimal" maxlength="8" placeholder="es. 68,50"></div>
           <div><label>Posizione in classifica attesa</label><input id="iPosExp" inputmode="numeric" maxlength="3"></div>
+          <div><label>FantaMedia attesa</label><input id="iFmExp" inputmode="decimal" maxlength="8" placeholder="es. 68,50"></div>
         </div>
       </details>
 
@@ -1717,7 +1717,7 @@ function infoTip(t) {
   const L = [], add = (l, v) => tipAdd(L, l, v);
   add("Data asta", i.date ? new Date(i.date + "T12:00:00").toLocaleDateString("it-IT") : null);
   add("Partecipanti", i.part); add("Tipologia asta", i.type); add("Modalità", i.mode); add("Crediti", i.cred);
-  add("FantaMedia attesa", i.fmExp != null ? fm2(i.fmExp) : null); add("Posizione attesa", i.posExp != null ? i.posExp + "°" : null);
+  add("Posizione attesa", i.posExp != null ? i.posExp + "°" : null); add("FantaMedia attesa", i.fmExp != null ? fm2(i.fmExp) : null);
   if (hasMercati(t)) L.push(`<div><span class="muted">Mercati:</span> <b>${esc(t.mercati.trim()).replace(/\n/g, "<br>")}</b></div>`);
   const R = [];
   tipAdd(R, "Data e ora", i.rDate ? fmtRip(i.rDate) : null); tipAdd(R, "Tipologia", i.rType); tipAdd(R, "Note", i.rNotes);
