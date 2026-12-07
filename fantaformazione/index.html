@@ -141,6 +141,8 @@
   button.mv:disabled { opacity: .3; cursor: default; }
   .saved { color: var(--win); }
   #v-results .ctr { text-align: center; }
+  #v-results th.sortable { cursor: pointer; user-select: none; }
+  #v-results th.sortable::after { content: attr(data-arrow); color: var(--accent, #4ade80); }
   #v-results th.ocol { width: 30px; padding-left: 6px; padding-right: 0; }
   #v-results td:first-child { padding-left: 6px; padding-right: 0; }
   #v-results th.lgh, #v-results td.lg { width: 190px; padding-left: 4px; }
@@ -315,7 +317,7 @@
     </div>
     <div class="sumbar" id="resSummary"></div>
     <div class="tablewrap"><table class="compact">
-      <thead><tr><th class="ocol" title="Ordine delle leghe: usa le frecce (viene ricordato)"></th><th class="lgh">Lega</th><th class="ctr ncol" title="Posizione in classifica (si modifica con la matita)">Pos.</th><th class="ctr ncol" title="Punti di distanza dal podio (si modifica con la matita)">Dist. podio</th><th class="ctr ncol" title="3 punti a vittoria, 1 a pareggio (calcolati dai risultati inseriti)">Punti</th><th class="ctr ncol" title="Partite giocate: numero di giornate con il risultato salvato">PG</th><th class="ctr ncol" title="Fantamedia: FP della classifica diviso le giornate giocate (PG). Vuota se la classifica non ha FP.">FM</th><th class="c-last ctr" title="Ultimi 5 risultati">Ultimi risultati</th><th class="ctr gcol" id="rRoundHead" title="Risultato della giornata selezionata (Serie A per le leghe normali, Euroleghe per le Euroleghe): gol miei - gol avversario (modificabile)">Giornata</th><th></th></tr></thead>
+      <thead><tr><th class="ocol" title="Ordine delle leghe: usa le frecce (viene ricordato)"></th><th class="lgh">Lega</th><th class="ctr ncol sortable" data-sort="pos" title="Posizione in classifica (si modifica con la matita)">Pos.</th><th class="ctr ncol sortable" data-sort="gap" title="Punti di distanza dal podio (si modifica con la matita)">Dist. podio</th><th class="ctr ncol sortable" data-sort="pts" title="3 punti a vittoria, 1 a pareggio (calcolati dai risultati inseriti)">Punti</th><th class="ctr ncol sortable" data-sort="pg" title="Partite giocate: numero di giornate con il risultato salvato">PG</th><th class="ctr ncol sortable" data-sort="fm" title="Fantamedia: media dei punteggi salvati nei risultati. Vuota se non ce ne sono.">FM</th><th class="c-last ctr" title="Ultimi 5 risultati">Ultimi risultati</th><th class="ctr gcol" id="rRoundHead" title="Risultato della giornata selezionata (Serie A per le leghe normali, Euroleghe per le Euroleghe): gol miei - gol avversario (modificabile)">Giornata</th><th></th></tr></thead>
       <tbody id="resRows"></tbody>
     </table></div>
     <p class="note" id="resNote"></p>
@@ -1652,17 +1654,28 @@ const standingsOf = (t) => (Array.isArray(t.classifica) ? t.classifica : []).fil
 // campo "altreCompetizioni" (stringa, scritto da fantahub), mostrato in fondo al tooltip della classifica
 const altreOf = (t) => { const v = t.altreCompetizioni != null ? t.altreCompetizioni : t.info && t.info.altreCompetizioni; return v == null || String(v).trim() === "" ? "" : String(v).trim(); };
 const altreHtml = (t) => (altreOf(t) ? `<hr><div><span class="muted">Altre competizioni:</span> <b>${esc(altreOf(t))}</b></div>` : "");
-// FM = fantamedia = FP (fantapunti totali, dalla classifica) / giornate giocate (PG = risultati salvati). Vuoto se FP o PG mancano.
-const fpOf = (x) => (x && x.FP != null && x.FP !== "" && Number.isFinite(Number(x.FP)) ? Number(x.FP) : null);
-const fmOf = (x, played) => { const fp = fpOf(x); return fp != null && played > 0 ? fp / played : null; };
+// FM = fantamedia della squadra = media aritmetica di tutti i campo "punteggio" presenti nei risultati salvati. Null se non ce n'è nessuno.
+const fmOf = (t) => {
+  const v = (t.results || []).map((r) => r && r.punteggio).filter((x) => typeof x === "number" && Number.isFinite(x));
+  return v.length ? { avg: v.reduce((a, b) => a + b, 0) / v.length, n: v.length } : null;
+};
+function fmChart(t) {
+  const pts = (t.results || []).filter((r) => r && typeof r.punteggio === "number" && Number.isFinite(r.punteggio)).sort((a, b) => a.round - b.round);
+  if (pts.length < 2) return "";
+  let sum = 0; const avg = pts.map((r, i) => (sum += r.punteggio) / (i + 1));
+  const W = 190, H = 70, P = 6, all = pts.map((r) => r.punteggio).concat(avg);
+  let lo = Math.min(...all), hi = Math.max(...all); if (hi === lo) { hi += 1; lo -= 1; }
+  const X = (i) => P + (W - 2 * P) * i / (pts.length - 1), Y = (v) => H - P - (H - 2 * P) * (v - lo) / (hi - lo);
+  const line = avg.map((v, i) => (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(v).toFixed(1)).join("");
+  const dots = pts.map((r, i) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(r.punteggio).toFixed(1)}" r="2" fill="#9aa4b2"/>`).join("");
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block;margin-top:6px">${dots}<path d="${line}" fill="none" stroke="#4ade80" stroke-width="2"/><circle cx="${X(pts.length - 1).toFixed(1)}" cy="${Y(avg[avg.length - 1]).toFixed(1)}" r="3" fill="#4ade80"/></svg><div class="muted" style="font-size:11px">G${pts[0].round}–G${pts[pts.length - 1].round} · linea: FM · punti: punteggio</div>`;
+}
 const fm2 = (v) => v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const myStanding = (t) => standingsOf(t).find((x) => String(x.squadra || "").trim().toLowerCase() === String(t.teamName || "").trim().toLowerCase()) || null;
 function standingsTip(t) {
   const st = standingsOf(t);
   if (!st.length) return `<div class="tip-h">${esc(t.leagueName)}</div><div class="muted">Classifica non inserita: aggiungila con la matita ✎</div>` + altreHtml(t);
   const mine = String(t.teamName || "").trim().toLowerCase();
-  const played = Results.summarize(t).played, showFm = played > 0 && st.some((x) => fpOf(x) != null);
-  return `<div class="tip-h">Classifica · ${esc(t.leagueName)}</div>${showFm ? `<div class="muted small">FM = FP / ${played} giornate giocate</div>` : ""}<table class="stt">${st.map((x) => `<tr class="${String(x.squadra || "").trim().toLowerCase() === mine ? "me" : ""}"><td class="n">${x.pos}°</td><td>${esc(x.squadra || "")}</td><td class="n"><b>${x.Pt == null ? "–" : x.Pt}</b></td>${showFm ? `<td class="n muted">${fmOf(x, played) != null ? "FM " + fm2(fmOf(x, played)) : ""}</td>` : ""}</tr>`).join("")}</table>` + altreHtml(t);
+  return `<div class="tip-h">Classifica · ${esc(t.leagueName)}</div><table class="stt">${st.map((x) => `<tr class="${String(x.squadra || "").trim().toLowerCase() === mine ? "me" : ""}"><td class="n">${x.pos}°</td><td>${esc(x.squadra || "")}</td><td class="n"><b>${x.Pt == null ? "–" : x.Pt}</b></td></tr>`).join("")}</table>` + altreHtml(t);
 }
 // ---- Dati facoltativi della lega (asta, quote, premi) ----
 const eur = (n) => "€ " + Number(n).toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -2314,7 +2327,7 @@ async function edSave() {
 }
 
 // ------------------------------- Risultati -------------------------------
-const rs = { league: "", type: "", euro: "", pos: "", posFrom: null, posTo: null, round: null, roundEl: null, outcome: null, editing: null, vis: [] };
+const rs = { league: "", type: "", euro: "", pos: "", posFrom: null, posTo: null, round: null, roundEl: null, outcome: null, editing: null, vis: [], sort: null };
 // di default l'ultima giornata valorizzata, separatamente per le leghe normali (Serie A) e per le Euroleghe
 const resRound = () => (rs.round != null ? rs.round : Results.defaultRound(state.teams, false));
 const resRoundEl = () => (rs.roundEl != null ? rs.roundEl : Results.defaultRound(state.teams, true));
@@ -2412,19 +2425,31 @@ function renderResults() {
     const r = Results.summarize(t).byRound.get(teamRound(t));
     return r && r.o === rs.outcome;
   });
+  if (rs.sort) {
+    const g = { pos: (t) => t.position, gap: (t) => t.podiumGap, pts: (t) => { const m = Results.summarize(t); return m.played ? m.points : null; }, pg: (t) => Results.summarize(t).played, fm: (t) => { const f = fmOf(t); return f ? f.avg : null; } }[rs.sort.key];
+    const d = rs.sort.dir === "desc" ? -1 : 1;
+    const num = (v) => typeof v === "number" && Number.isFinite(v);
+    rows.sort((a, b) => { const x = g(a), y = g(b); if (!num(x) && !num(y)) return 0; if (!num(x)) return 1; if (!num(y)) return -1; return (x - y) * d; });
+  }
+  document.querySelectorAll("#v-results th.sortable").forEach((th) => {
+    const on = rs.sort && rs.sort.key === th.dataset.sort;
+    th.classList.toggle("sorted", !!on);
+    th.setAttribute("aria-sort", on ? (rs.sort.dir === "asc" ? "ascending" : "descending") : "none");
+    th.dataset.arrow = on ? (rs.sort.dir === "asc" ? " ▲" : " ▼") : "";
+  });
   rs.vis = rows.map((t) => t.id);
   $("resRows").innerHTML = rows.map((t, i) => {
     const round = teamRound(t);
     const sm = Results.summarize(t), r = sm.byRound.get(round);
     const editing = rs.editing === t.id;
     return `<tr data-id="${esc(t.id)}">
-      <td><button class="mv" data-mv="-1" data-id="${esc(t.id)}" title="Sposta su" aria-label="Sposta su" ${i === 0 ? "disabled" : ""}>▲</button><button class="mv" data-mv="1" data-id="${esc(t.id)}" title="Sposta giù" aria-label="Sposta giù" ${i === rows.length - 1 ? "disabled" : ""}>▼</button></td>
+      <td><button class="mv" data-mv="-1" data-id="${esc(t.id)}" title="Sposta su" aria-label="Sposta su" ${i === 0 || rs.sort ? "disabled" : ""}>▲</button><button class="mv" data-mv="1" data-id="${esc(t.id)}" title="Sposta giù" aria-label="Sposta giù" ${i === rows.length - 1 || rs.sort ? "disabled" : ""}>▼</button></td>
       <td class="lg"><span class="lgn" data-tip="${esc(`<b>${esc(t.teamName)}</b> · ${esc(t.leagueType)}${t.euroleghe ? " · Euroleghe" : ""}${infoTip(t)}`)}" tabindex="0"><b>${esc(t.leagueName)}</b></span> <span class="badge ${esc(t.leagueType)}">${esc(t.leagueType)}</span>${t.euroleghe ? ' <span class="badge EL" title="Lega Euroleghe">EL</span>' : ""}<div class="muted small teamsub">${esc(t.teamName)}${Results.startOf(t) > 1 ? " · da " + (t.euroleghe ? "EL " : "SA ") + Results.startOf(t) : ""}</div></td>
       <td class="ctr ncol pos-c"><span class="ro" data-tip="${esc(standingsTip(t))}" tabindex="0">${t.position != null ? t.position + "°" : "–"}</span></td>
       <td class="ctr ncol gap-c"><span class="ro" data-tip="${esc(standingsTip(t))}" tabindex="0">${t.podiumGap != null ? t.podiumGap : "–"}</span></td>
       <td class="ctr ncol pts"><b>${sm.played ? sm.points : "–"}</b></td>
       <td class="ctr ncol pg">${sm.played}</td>
-      <td class="ctr ncol fm-c">${(() => { const v = fmOf(myStanding(t), sm.played); return v != null ? `<span class="ro" data-tip="${esc(`<div class="tip-h">Fantamedia ${fm2(v)}</div><div class="muted">FP ${fpOf(myStanding(t))} / ${sm.played} giornate giocate</div>`)}" tabindex="0">${fm2(v)}</span>` : "–"; })()}</td>
+      <td class="ctr ncol fm-c">${(() => { const f = fmOf(t); return f ? `<span class="ro" data-tip="${esc(`<div class="tip-h">Fantamedia ${fm2(f.avg)}</div><div class="muted">Media di ${f.n} ${f.n === 1 ? "punteggio" : "punteggi"} salvati</div>${fmChart(t)}`)}" tabindex="0">${fm2(f.avg)}</span>` : "–"; })()}</td>
       <td class="c-last lastc ctr">${sm.last5.length ? `<span class="reslist">${sm.last5.map((x) => resChip(x, t)).join("")}</span>` : '<span class="muted">–</span>'}</td>
       <td class="ctr">${scoreInputs(t, round, r)}</td>
       <td class="ctr"><button class="btn secondary icon" data-edit="${esc(t.id)}" title="${editing ? "Chiudi" : "Modifica tutte le giornate"}" aria-label="Modifica tutte le giornate">${editing ? "×" : "✎"}</button></td></tr>
@@ -2434,6 +2459,12 @@ function renderResults() {
 }
 function resRefresh() { rs.editing = null; renderResults(); }
 $("navResults").addEventListener("click", () => { rs.editing = null; renderResults(); });
+document.querySelector("#v-results thead").addEventListener("click", (e) => {
+  const th = e.target.closest("th.sortable"); if (!th) return;
+  const k = th.dataset.sort, c = rs.sort;
+  rs.sort = !c || c.key !== k ? { key: k, dir: "asc" } : c.dir === "asc" ? { key: k, dir: "desc" } : null;
+  rs.editing = null; renderResults();
+});
 $("rLeague").addEventListener("input", (e) => { rs.league = e.target.value; resRefresh(); });
 $("rType").addEventListener("change", (e) => { rs.type = e.target.value; resRefresh(); });
 $("rPos").addEventListener("change", (e) => { rs.pos = e.target.value; resRefresh(); });
