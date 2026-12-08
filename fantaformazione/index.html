@@ -2097,13 +2097,14 @@ function siteCompareHtml(team, result) {
   const missing = sp.lineup.filter((n, i) => (ids ? !mineIds.has(ids[i]) : !mineNames.has(norm(n))));
   const siteIds = new Set(ids || []), siteNames = new Set(sp.lineup.map((n) => norm(n)));
   const removed = mine.filter((p) => (ids ? !siteIds.has(p.id) : !siteNames.has(norm(p.name)))).map((p) => p.name);
+  const src = team.euroleghe ? "Euroleghe" : "Leghe FC", srcFull = team.euroleghe ? "Euroleghe" : "Leghe Fantacalcio";
   const sameMod = String(sp.module || "").trim() === String(result.module || "").trim();
   const list = (a) => (a && a.length ? a.map(esc).join(", ") : "–");
   const mark = (n, id) => (id && sp.captainId === id) || (!sp.captainId && sp.captain === n) ? " (C)" : (id && sp.viceCaptainId === id) || (!sp.viceCaptainId && sp.viceCaptain === n) ? " (V)" : "";
-  const tip = `<div class="tip-h">Formazione consigliata da Leghe Fantacalcio</div><div>Modulo <b>${esc(sp.module || "–")}</b></div><div class="muted" style="margin-top:4px">Titolari</div><div>${sp.lineup.map((n, i) => esc(n) + mark(n, ids && ids[i])).join(", ")}</div><div class="muted" style="margin-top:4px">Panchina</div><div>${list(sp.bench)}</div>`;
-  return `<div class="card sitecmp" style="margin:8px 0"><h3 style="margin:0 0 4px"><span class="lgn" data-tip="${esc(tip)}" tabindex="0">Confronto con formazione consigliata da Leghe Fantacalcio</span></h3>
+  const tip = `<div class="tip-h">Formazione consigliata da ${srcFull}</div><div>Modulo <b>${esc(sp.module || "–")}</b></div><div class="muted" style="margin-top:4px">Titolari</div><div>${sp.lineup.map((n, i) => esc(n) + mark(n, ids && ids[i])).join(", ")}</div><div class="muted" style="margin-top:4px">Panchina</div><div>${list(sp.bench)}</div>`;
+  return `<div class="card sitecmp" style="margin:8px 0"><h3 style="margin:0 0 4px"><span class="lgn" data-tip="${esc(tip)}" tabindex="0">Confronto con formazione consigliata da ${srcFull}</span></h3>
     <div>${sameMod ? "Modulo scelto uguale" : `Modulo scelto <b>${esc(sp.module || "–")}</b> (qui: ${esc(result.module)})`}</div>
-    <div>${missing.length || removed.length ? `Titolari presenti nell'altra formazione e non in quella sotto: <b>${missing.length ? missing.map(esc).join(", ") : "–"}</b>${removed.length ? ` — al posto di <b>${removed.map(esc).join(", ")}</b>` : ""}` : "Stessi titolari dell'altra formazione."}</div></div>`;
+    <div>${missing.length || removed.length ? `Titolari presenti nella formazione consigliata da ${src} e non in FantaHub: <b>${missing.length ? missing.map(esc).join(", ") : "–"}</b>${removed.length ? ` — al posto di <b>${removed.map(esc).join(", ")}</b>` : ""}` : "Stessi titolari dell'altra formazione."}</div></div>`;
 }
 function probCls(p) { return p <= 0.4 ? "low" : p <= 0.7 ? "mid" : ""; }
 function trendIcon(t) {
