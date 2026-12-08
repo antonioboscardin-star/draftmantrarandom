@@ -1843,12 +1843,12 @@ $("btnOptAll").addEventListener("click", async () => {
   finally { btn.disabled = false; btn.textContent = label; }
 });
 $("btnClearProps").addEventListener("click", async () => {
-  const withProp = state.teams.filter((t) => t.lastProposal);
+  const withProp = state.teams.filter((t) => t.lastProposal || t.lastSiteProposal);
   if (!withProp.length) return msg("Nessuna formazione proposta da pulire.");
   if (!confirm(`Cancellare l'ultima formazione proposta di ${withProp.length} ${withProp.length === 1 ? "squadra" : "squadre"}?`)) return;
   try {
     const batch = writeBatch(db);
-    withProp.forEach((t) => batch.update(doc(db, "users", state.user.uid, "teams", t.id), { lastProposal: null }));
+    withProp.forEach((t) => batch.update(doc(db, "users", state.user.uid, "teams", t.id), { lastProposal: null, lastSiteProposal: null }));
     await batch.commit();
     await loadTeams(); renderTeams(); msg("Formazioni proposte cancellate.");
   } catch (e) { msg("Operazione non riuscita: " + e.message, "err"); }
@@ -2088,6 +2088,21 @@ async function propose(team, refresh, popts = {}) {
   }
 }
 
+// ---- Confronto con la formazione consigliata dal sito (campo lastSiteProposal) ----
+function siteCompareHtml(team, result) {
+  const sp = team.lastSiteProposal;
+  if (!sp || typeof sp !== "object" || !Array.isArray(sp.lineup) || !sp.lineup.length) return "";
+  const ids = Array.isArray(sp.lineupIds) && sp.lineupIds.length === sp.lineup.length ? sp.lineupIds : null;
+  const mine = result.lineup, mineIds = new Set(mine.map((p) => p.id)), mineNames = new Set(mine.map((p) => norm(p.name)));
+  const missing = sp.lineup.filter((n, i) => (ids ? !mineIds.has(ids[i]) : !mineNames.has(norm(n))));
+  const sameMod = String(sp.module || "").trim() === String(result.module || "").trim();
+  const list = (a) => (a && a.length ? a.map(esc).join(", ") : "–");
+  const mark = (n, id) => (id && sp.captainId === id) || (!sp.captainId && sp.captain === n) ? " (C)" : (id && sp.viceCaptainId === id) || (!sp.viceCaptainId && sp.viceCaptain === n) ? " (V)" : "";
+  const tip = `<div class="tip-h">Formazione consigliata da Leghe Fantacalcio</div><div>Modulo <b>${esc(sp.module || "–")}</b></div><div class="muted" style="margin-top:4px">Titolari</div><div>${sp.lineup.map((n, i) => esc(n) + mark(n, ids && ids[i])).join(", ")}</div><div class="muted" style="margin-top:4px">Panchina</div><div>${list(sp.bench)}</div>`;
+  return `<div class="card sitecmp" style="margin:8px 0"><h3 style="margin:0 0 4px"><span class="lgn" data-tip="${esc(tip)}" tabindex="0">Confronto con formazione consigliata da Leghe Fantacalcio</span></h3>
+    <div>${sameMod ? "Modulo scelto uguale" : `Modulo scelto <b>${esc(sp.module || "–")}</b> (qui: ${esc(result.module)})`}</div>
+    <div>${missing.length ? `Titolari presenti nell'altra formazione e non in quella sotto: <b>${missing.map(esc).join(", ")}</b>` : "Stessi titolari dell'altra formazione."}</div></div>`;
+}
 function probCls(p) { return p <= 0.4 ? "low" : p <= 0.7 ? "mid" : ""; }
 function trendIcon(t) {
   return t === "up" ? '<span class="up" title="In crescita: ultime 5 sopra la media di stagione">▲</span>'
@@ -2247,6 +2262,7 @@ function renderProposal(team, { result, meta }) {
     </div>
     ${result.warnings.length ? `<div class="banner warn"><b>Attenzione:</b><br>${result.warnings.map(esc).join("<br>")}</div>` : ""}
     <div class="lu" style="width:${meta.euro ? 600 : 480}px">
+    ${siteCompareHtml(team, result)}
     <div id="lineupArea">
     <div class="row" style="margin:0"><h3 class="grow" style="margin:6px 0">Titolari</h3><button class="btn secondary sm" id="btnEditLineup">✎ Modifica formazione</button></div>
     <div class="tablewrap"><table class="compact tight">${theadFor(meta.euro)}<tbody>${result.lineup.map((p) => rowHtml(p, capId, team.leagueType, { viceId })).join("")}</tbody></table></div>
