@@ -224,6 +224,7 @@
   .cap { color: var(--accent2); font-weight: 700; }
   .swlbl { position: relative; display: inline-block; cursor: pointer; }
   .swlbl select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+  #proposalBox h2 { font: inherit; font-size: 22px; font-weight: 700; line-height: 1.25; }
   .swlbl span { border-bottom: 1px dashed var(--muted, #8aa); }
   .cap.vice { opacity: .8; font-size: 12px; border: 1px solid currentColor; border-radius: 4px; padding: 0 3px; }
   .cvb { white-space: nowrap; margin-left: 4px; }
@@ -2243,7 +2244,7 @@ function renderProposal(team, { result, meta }) {
   const age = listoneAge(meta.euro);
   $("proposalBox").innerHTML = `
     <div id="deadline" class="banner" data-ts="${meta.deadline || ""}">${deadlineHtml(meta)}</div>
-    <div class="row"><h2 class="grow" style="margin:0"><label class="swlbl" title="Cambia squadra / lega"><span>${esc(team.teamName)} ▾</span><select id="teamSwitch" aria-label="Scegli squadra e lega">${state.teams.map((x) => `<option value="${esc(x.id)}" ${x.id === team.id ? "selected" : ""}>${esc(x.leagueName)} — ${esc(x.teamName)}</option>`).join("")}</select></label> <span class="badge ${esc(team.leagueType)}">${esc(team.leagueType)}</span>${meta.euro ? ' <span class="badge EL">Euroleghe</span>' : ""}</h2>
+    <div class="row"><h2 class="grow" style="margin:0"><label class="swlbl" title="Cambia squadra / lega"><span>${esc(team.leagueName)} - ${esc(team.teamName)} ▾</span><select id="teamSwitch" aria-label="Scegli squadra e lega">${state.teams.map((x) => `<option value="${esc(x.id)}" ${x.id === team.id ? "selected" : ""}>${esc(x.leagueName)} — ${esc(x.teamName)}</option>`).join("")}</select></label> <span class="badge ${esc(team.leagueType)}">${esc(team.leagueType)}</span>${meta.euro ? ' <span class="badge EL">Euroleghe</span>' : ""}</h2>
       <button class="btn secondary" id="btnRefresh">Ricarica dati online</button>
       <button class="btn secondary" id="btnBack">Squadre</button></div>
     <p class="muted small">${esc(team.leagueName)}${meta.round ? " · giornata " + meta.round : ""} · dati online del ${esc(upd)}${age ? " · Listone del " + esc(age.text) : ""}</p>
