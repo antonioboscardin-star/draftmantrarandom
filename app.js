@@ -46,7 +46,7 @@ async function makeStore(){
           if(s.val()){D.onDisconnect(me).remove().catch(()=>{});D.set(me,true).catch(()=>{})}
         }));
       }
-      subs.push(D.onValue(pr,s=>cb(s.numChildren()),()=>cb(null)));
+      subs.push(D.onValue(pr,s=>cb(s.size),e=>cb(null,e)));
       return()=>{subs.forEach(f=>f());if(me)D.remove(me).catch(()=>{})};
     }};
 }
@@ -157,9 +157,9 @@ function openDraw(id,wantOrg){
     if(!d){if(seen){location.hash='#/guarda'}else say('Estrazione non trovata.');return}
     seen=true;org=wantOrg&&d.owner===store.uid;receive(norm(d));
   });
-  if(store.presence)unP=store.presence(id,!wantOrg,n=>{
-    if(n===null){$('viewers').hidden=true;return}
-    $('vn').textContent=n;$('viewers').hidden=false;
+  if(store.presence)unP=store.presence(id,!wantOrg,(n,e)=>{
+    $('vn').textContent=n===null?'non disponibile'+(e&&e.code?' ('+e.code+')':''):n;
+    $('viewers').hidden=false;
   });
 }
 async function drawOne(){
