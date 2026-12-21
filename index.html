@@ -3,18 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Asta Fantacalcio – Sorteggio prima chiamata</title>
-<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#0a1236">
+<title>FantaHub – Sorteggio prima chiamata</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%9A%BD%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-v="home">
-<div class="wrap">
-<h1 style="text-align: center;">⚽ Asta Draft ⚽</h1>
-<h1 style="text-align: center;">Sorteggio ordine prima chiamata</h1>
-<p class="sub" id="banner"></p>
-<button class="btn" id="home" hidden>← Home</button>
+<header class="top">
+  <div class="brand"><span class="logo" aria-hidden="true">⚽</span><span class="bt">FANTA<b>HUB</b></span></div>
+  <nav>
+    <button class="nav" id="home" hidden>← Home</button>
+    <button class="nav" id="proj" aria-pressed="false" hidden>Modalità proiettore</button>
+  </nav>
+</header>
 
-<section id="vHome" class="panel">
+<main class="wrap">
+<h1>Asta Draft</h1>
+<p class="sub">Sorteggio ordine prima chiamata</p>
+<p class="banner" id="banner"></p>
+
+<section id="vHome">
   <div class="cards">
     <div class="card"><h2>Nuovo sorteggio</h2>
       <input id="newName" placeholder="Nome (es. Asta 2026/27)" maxlength="40" aria-label="Nome estrazione">
@@ -25,21 +33,27 @@
   <div id="mine"></div>
 </section>
 
-<section id="vList" class="panel"><h2>Sorteggi</h2><div id="pickList"></div></section>
+<section id="vList"><h2>Sorteggi</h2><div id="pickList"></div></section>
 
 <div id="vDraw">
   <h2 id="curName"></h2>
-  <section class="panel o" aria-labelledby="cfg">
+  <div class="strip" role="status">
+    <span><b id="sumn">10</b> squadre</span>
+    <span>Estratte <b id="cn">0 di 10</b></span>
+    <span id="viewers" hidden><i class="dot" aria-hidden="true"></i>Spettatori connessi <b id="vn">0</b></span>
+    <span class="bar" aria-hidden="true"><i id="bar"></i></span>
+  </div>
+  <section class="panel o" id="cfgPanel" aria-labelledby="cfg">
     <h2 id="cfg">Formazione iniziale</h2>
     <div class="row"><span>Numero di squadre</span>
       <div class="stepper"><button id="minus" aria-label="Diminuisci">−</button><output id="n">10</output><button id="plus" aria-label="Aumenta">+</button></div>
-      <span style="opacity:.8">da 6 a 14</span></div>
+      <span class="hint">da 6 a 14</span></div>
     <div class="teams" id="teams"></div>
   </section>
   <section class="panel stage" aria-label="Estrazione">
     <div class="slot"><small>Posizione estratta</small><div class="shirt" id="pos">?</div></div>
     <div class="slot"><small>Squadra assegnata</small><div class="name" id="team">?</div></div>
-    <div class="actions" style="grid-column:1/-1">
+    <div class="actions">
       <button class="btn go o" id="draw">Estrai posizione</button>
       <button class="btn o" id="auto">Estrai tutto</button>
       <button class="btn" id="copy" disabled>Copia ordine finale</button>
@@ -47,11 +61,11 @@
       <button class="btn red o" id="reset">Ricomincia</button>
       <button class="btn red o" id="del">Elimina estrazione</button>
     </div>
-    <p class="msg" id="msg" style="grid-column:1/-1" role="status"></p>
+    <p class="msg" id="msg" role="status"></p>
   </section>
   <section class="panel" aria-labelledby="ord"><h2 id="ord">Ordine di chiamata</h2><ol id="list"></ol></section>
 </div>
-</div>
+</main>
 <script type="module" src="app.js"></script>
 </body>
 </html>
