@@ -5,9 +5,10 @@ const rnd=m=>crypto.getRandomValues(new Uint32Array(1))[0]%m;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const seq=k=>Array.from({length:k},(_,i)=>i);
 const clone=o=>JSON.parse(JSON.stringify(o));
+const MIN=6,MAX=14;
 const fresh=(n,names,name,owner)=>({name,owner,n,names,freePos:seq(n).map(i=>i+1),freeTeams:seq(n),result:{},last:null,created:Date.now()});
 // Firebase non conserva array/oggetti vuoti: si normalizza ad ogni lettura.
-const norm=d=>({...d,names:Array.from({length:14},(_,i)=>(d.names&&d.names[i])||''),
+const norm=d=>({...d,names:Array.from({length:MAX},(_,i)=>(d.names&&d.names[i])||''),
   freePos:Object.values(d.freePos||{}),freeTeams:Object.values(d.freeTeams||{}),
   result:Object.fromEntries(Object.entries(d.result||{}).filter(([,v])=>v!=null)),last:d.last||null});
 const cnt=s=>Object.keys(s.result).length;
@@ -34,26 +35,57 @@ async function makeStore(){
     list:cb=>D.onValue(D.ref(db,'draws'),s=>cb(s.val()||{})),
     watch:(id,cb)=>D.onValue(D.ref(db,'draws/'+id),s=>cb(s.val())),
     set:(id,d)=>D.set(D.ref(db,'draws/'+id),clone(d)),
-    remove:id=>D.remove(D.ref(db,'draws/'+id))};
+    remove:id=>D.remove(D.ref(db,'draws/'+id)),
+    // Spettatori connessi: ogni spettatore scrive un nodo in presence/{id}, rimosso alla disconnessione.
+    // join=false per l'organizzatore (ascolta soltanto). cb(null) se le regole non permettono la lettura.
+    presence:(id,join,cb)=>{
+      const pr=D.ref(db,'presence/'+id),subs=[];let me=null;
+      if(join){
+        me=D.push(pr);
+        subs.push(D.onValue(D.ref(db,'.info/connected'),s=>{
+          if(s.val()){D.onDisconnect(me).remove().catch(()=>{});D.set(me,true).catch(()=>{})}
+        }));
+      }
+      subs.push(D.onValue(pr,s=>cb(s.numChildren()),()=>cb(null)));
+      return()=>{subs.forEach(f=>f());if(me)D.remove(me).catch(()=>{})};
+    }};
 }
 
 /* ---------- Stato ---------- */
-let store,S=null,curId=null,org=false,unsub=null,seen=false,booted=false,draws={},pending=null,
+let store,S=null,curId=null,org=false,unsub=null,unP=null,seen=false,booted=false,draws={},pending=null,
 busy=false,playing=false,incoming=null,lastId=null,waiter=null,saveT=null,delArm=false;
 const tname=i=>(S.names[i]&&S.names[i].trim())||('Squadra '+(i+1));
 const started=()=>S&&(cnt(S)>0||pending!==null);
 const say=t=>{$('msg').textContent=t};
-function setView(v){document.body.dataset.v=v;$('home').hidden=v==='home';if(v!=='draw')document.body.classList.remove('org')}
+function setView(v){document.body.dataset.v=v;$('home').hidden=v==='home';$('proj').hidden=v!=='draw';
+  if(v!=='draw'){document.body.classList.remove('org','proj');$('proj').setAttribute('aria-pressed','false');$('proj').textContent='Modalità proiettore'}}
 function resetStage(){['pos','team'].forEach(k=>{$(k).textContent='?';$(k).classList.remove('done','spin')});say('')}
+function stopAll(){if(unsub){unsub();unsub=null}if(unP){unP();unP=null}$('viewers').hidden=true}
+
+/* ---------- Coriandoli a sorteggio completo ---------- */
+function confetti(){
+  if(reduce)return;
+  const fx=document.createElement('div'),cols=['#38bdf8','#f5c542','#2dd4a4','#ffffff','#f87171'];
+  fx.className='fx';fx.setAttribute('aria-hidden','true');
+  for(let i=0;i<70;i++){
+    const s=document.createElement('i');
+    s.style.cssText='left:'+rnd(100)+'%;background:'+cols[rnd(cols.length)]+';animation-delay:'+(rnd(600)/1000)+'s;animation-duration:'+(2200+rnd(1600))+'ms;--dx:'+(rnd(160)-80)+'px;--r:'+rnd(720)+'deg';
+    fx.appendChild(s);
+  }
+  document.body.appendChild(fx);setTimeout(()=>fx.remove(),4500);
+}
 
 /* ---------- Elenchi (home e "guarda") ---------- */
 function renderLists(){
   const arr=Object.entries(draws).map(([id,d])=>({id,...norm(d)})).sort((a,b)=>(b.created||0)-(a.created||0));
   const btn=(d,href,label)=>{const b=document.createElement('button');b.className='pick';
+    const k=cnt(d),st=k>=d.n?['ok','completata']:k?['wip','in corso']:['','da iniziare'];
+    const h=document.createElement('div');h.className='ph';
     const t=document.createElement('b');t.textContent=d.name||'Senza nome';
-    const s=document.createElement('span');const k=cnt(d);
-    s.textContent=d.n+' squadre · '+(k>=d.n?'completata':k+' di '+d.n+' posizioni estratte')+(label?' · '+label:'');
-    b.append(t,s);b.onclick=()=>{location.hash=href+d.id};return b};
+    const c=document.createElement('em');c.className='chip '+st[0];c.textContent=st[1];h.append(t,c);
+    const s=document.createElement('span');
+    s.textContent=d.n+' squadre · '+k+' di '+d.n+' posizioni estratte'+(label?' · '+label:'');
+    b.append(h,s);b.onclick=()=>{location.hash=href+d.id};return b};
   const pl=$('pickList');pl.innerHTML='';
   if(!arr.length)pl.textContent='Nessuna estrazione disponibile.';
   arr.forEach(d=>pl.appendChild(btn(d,'#/guarda/')));
@@ -67,30 +99,32 @@ function render(){
   if(!S)return;
   document.body.classList.toggle('org',org);
   $('curName').textContent=S.name||'';$('n').textContent=S.n;
+  $('sumn').textContent=S.n;$('cn').textContent=cnt(S)+' di '+S.n;$('bar').style.width=(cnt(S)/S.n*100)+'%';
   const box=$('teams');box.innerHTML='';
   for(let i=0;i<S.n;i++){
     const inp=document.createElement('input');inp.placeholder='Squadra '+(i+1);inp.value=S.names[i]||'';inp.maxLength=24;
     inp.setAttribute('aria-label','Nome squadra '+(i+1));inp.disabled=started()||busy;
     inp.oninput=()=>{S.names[i]=inp.value;queueSave()};box.appendChild(inp);
   }
-  const l=$('list');l.innerHTML='';
+  const fin=S.freePos.length===0&&!pending,lastPos=S.last&&S.last.pos;
+  const l=$('list');l.innerHTML='';l.classList.toggle('fin',fin);
   for(let p=1;p<=S.n;p++){
     const li=document.createElement('li'),b=document.createElement('b'),s=document.createElement('span');b.textContent=p;
-    if(S.result[p]!==undefined){li.className='on';s.textContent=tname(S.result[p])}
+    if(S.result[p]!==undefined){li.className='on'+(p===lastPos&&!busy&&!fin?' new':'');s.textContent=tname(S.result[p])}
     else if(pending===p){li.className='wait';s.textContent='Estrazione in corso…'}
     else{s.textContent='—';s.style.opacity='.5'}
     li.append(b,s);l.appendChild(li);
   }
-  const fin=S.freePos.length===0&&!pending;
   $('draw').disabled=busy||fin;$('auto').disabled=busy||fin;$('reset').disabled=busy;$('del').disabled=busy;$('copy').disabled=!fin;
-  $('minus').disabled=busy||started()||S.n<=6;$('plus').disabled=busy||started()||S.n>=14;
+  $('minus').disabled=busy||started()||S.n<=MIN;$('plus').disabled=busy||started()||S.n>=MAX;
   $('draw').textContent=fin?'Sorteggio completo':(started()?'Estrai prossima posizione':'Estrai posizione');
 }
 function queueSave(){clearTimeout(saveT);saveT=setTimeout(()=>{if(org)store.set(curId,S).catch(()=>say('Salvataggio non riuscito.'))},600)}
+// Il ciclo parte veloce e rallenta verso la fine, per più suspense.
 async function cycle(el,pool,fmt){
   el.classList.remove('done');el.classList.add('spin');
-  const t=reduce?150:1500,step=80;
-  for(let e=0;e<t;e+=step){el.textContent=fmt(pool[rnd(pool.length)]);await sleep(step)}
+  const t=reduce?150:1500;let e=0,step=reduce?80:40;
+  while(e<t){el.textContent=fmt(pool[rnd(pool.length)]);await sleep(step);e+=step;if(!reduce)step=Math.min(200,Math.round(step*1.12))}
   el.classList.remove('spin');
 }
 async function show(d){
@@ -109,18 +143,23 @@ async function show(d){
   S=d;pending=null;busy=false;
   $('team').textContent=tname(t);$('team').classList.add('done');
   say(tname(t)+' chiama in posizione '+p+'.'+(d.freePos.length?'':' Sorteggio completo!'));
-  render();if(waiter){waiter();waiter=null}
+  render();if(!d.freePos.length)confetti();
+  if(waiter){waiter();waiter=null}
 }
 async function pump(){if(playing)return;playing=true;while(incoming){const d=incoming;incoming=null;await show(d)}playing=false}
 const receive=d=>{incoming=d;pump()};
 
 function openDraw(id,wantOrg){
-  if(unsub){unsub();unsub=null}
+  stopAll();
   curId=id;S=null;seen=false;booted=false;org=false;pending=null;busy=false;incoming=null;lastId=null;
   setView('draw');resetStage();say('Caricamento…');
   unsub=store.watch(id,d=>{
     if(!d){if(seen){location.hash='#/guarda'}else say('Estrazione non trovata.');return}
     seen=true;org=wantOrg&&d.owner===store.uid;receive(norm(d));
+  });
+  if(store.presence)unP=store.presence(id,!wantOrg,n=>{
+    if(n===null){$('viewers').hidden=true;return}
+    $('vn').textContent=n;$('viewers').hidden=false;
   });
 }
 async function drawOne(){
@@ -139,7 +178,7 @@ const copyText=async(txt,ok)=>{try{await navigator.clipboard.writeText(txt);say(
 /* ---------- Eventi ---------- */
 $('draw').onclick=drawOne;$('auto').onclick=drawAll;
 $('minus').onclick=()=>setN(-1);$('plus').onclick=()=>setN(1);
-function setN(k){if(!org||started()||busy)return;const n=S.n+k;if(n<6||n>14)return;
+function setN(k){if(!org||started()||busy)return;const n=S.n+k;if(n<MIN||n>MAX)return;
   S={...fresh(n,S.names,S.name,S.owner),created:S.created};render();queueSave()}
 $('reset').onclick=()=>{if(!org||busy)return;S={...fresh(S.n,S.names,S.name,S.owner),created:S.created};lastId=null;resetStage();render();store.set(curId,S).catch(()=>say('Salvataggio non riuscito.'))};
 $('copy').onclick=()=>copyText(Object.keys(S.result).map(Number).sort((a,b)=>a-b).map(p=>p+'. '+tname(S.result[p])).join('\n'),'Ordine copiato negli appunti.');
@@ -153,15 +192,19 @@ $('del').onclick=async()=>{
 $('create').onclick=async()=>{
   const name=$('newName').value.trim();if(!name){$('newName').focus();return}
   const id='e'+Date.now().toString(36)+rnd(1296).toString(36);
-  try{await store.set(id,fresh(10,Array(14).fill(''),name,store.uid));$('newName').value='';location.hash='#/gestisci/'+id}
+  try{await store.set(id,fresh(10,Array(MAX).fill(''),name,store.uid));$('newName').value='';location.hash='#/gestisci/'+id}
   catch(e){alert('Creazione non riuscita: '+e.message)}
 };
 $('watch').onclick=()=>{location.hash='#/guarda'};
 $('home').onclick=()=>{location.hash='#/'};
+$('proj').onclick=()=>{
+  const on=document.body.classList.toggle('proj');
+  $('proj').setAttribute('aria-pressed',on);$('proj').textContent=on?'Esci dal proiettore':'Modalità proiettore';
+};
 
 function route(){
   const [,a,id]=location.hash.split('/');
-  if(unsub){unsub();unsub=null}
+  stopAll();
   if(a==='gestisci'&&id)openDraw(id,true);
   else if(a==='guarda'&&id)openDraw(id,false);
   else if(a==='guarda')setView('list');
