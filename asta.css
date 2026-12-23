@@ -13,6 +13,7 @@ a.nav.go,.nav.go{background:var(--accent);color:var(--on-accent);border-color:va
 body[data-v=run] .wrap,body[data-v=lobby] .wrap{max-width:1280px}
 
 .view{display:none}
+body:not([data-v=lobby]):not([data-v=run]) #lbJoin{display:none!important}
 [data-v=msg] #vMsg,[data-v=fix] #vFix,[data-v=cfg] #vCfg,[data-v=lobby] #vLobby,[data-v=run] #vRun{display:block}
 body:not(.admin) .adm{display:none!important}
 h3{margin:0 0 8px;font-size:17px}

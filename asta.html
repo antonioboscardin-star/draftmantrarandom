@@ -23,6 +23,12 @@
 <p class="sub" id="aSub"></p>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<!-- Rientro con ID sessione o scelta di una squadra libera (sala d'attesa e asta in corso) -->
+<div class="panel" id="lbJoin" hidden>
+  <h2>Hai già una sessione?</h2>
+  <div class="share"><input id="sidIn" placeholder="ID sessione" maxlength="12" autocomplete="off" aria-label="ID sessione"><button class="btn" id="sidBtn">Rientra</button></div>
+  <div id="jpTeams" hidden><p class="hint">Oppure, se l'admin ha liberato una squadra, scegline una:</p><div class="actions" id="jpList"></div></div>
+</div>
 <!-- Messaggi / caricamento -->
 <section class="view" id="vMsg"><div class="panel"><p id="msgText">Caricamento…</p></div></section>
 
@@ -98,10 +104,6 @@
   <div class="panel">
     <h2>Squadre collegate <span class="chip" id="lbCount"></span></h2>
     <div class="teamgrid" id="lbTeams"></div>
-  </div>
-  <div class="panel" id="lbJoin">
-    <h2>Hai già una sessione?</h2>
-    <div class="share"><input id="sidIn" placeholder="ID sessione" maxlength="12" autocomplete="off" aria-label="ID sessione"><button class="btn" id="sidBtn">Rientra</button></div>
   </div>
   <div class="panel adm">
     <h2>Avvio</h2>

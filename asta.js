@@ -245,6 +245,10 @@ function render(){
 function renderHeader(){
   $('meBox').hidden=!me;
   if(me){$('meTeam').textContent=tn(me.team);$('sessId').textContent=me.sid}
+  $('lbJoin').hidden=!!me;
+  const free=!me&&st.phase!=='lobby'?cfg.order.filter(t=>!teams[t]):[],jl=$('jpList');
+  $('jpTeams').hidden=!free.length;jl.textContent='';
+  free.forEach(t=>jl.append(el('button',{class:'btn sm',text:tn(t),onclick:()=>claimTeam(t)})));
 }
 function renderLobby(){
   const url=location.href.split('#')[0]+'#/'+id;
