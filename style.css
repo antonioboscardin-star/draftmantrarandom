@@ -25,6 +25,8 @@ body{margin:0;min-height:100vh;font-family:var(--font);color:var(--ink);
 .nav{padding:9px 16px;border-radius:10px;border:1px solid var(--line2);background:var(--card);
   color:var(--ink);font:600 15px var(--font);cursor:pointer}
 .nav:hover{border-color:var(--accent)}
+a.nav{display:inline-block;text-decoration:none}
+.nav.go{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:800}
 .nav[aria-pressed=true]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 
 /* ---- Contenitore e testi ---- */
