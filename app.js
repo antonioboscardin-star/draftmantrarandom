@@ -57,7 +57,7 @@ busy=false,playing=false,incoming=null,lastId=null,waiter=null,saveT=null,delArm
 const tname=i=>(S.names[i]&&S.names[i].trim())||('Squadra '+(i+1));
 const started=()=>S&&(cnt(S)>0||pending!==null);
 const say=t=>{$('msg').textContent=t};
-function setView(v){document.body.dataset.v=v;$('home').hidden=v==='home';$('proj').hidden=v!=='draw';
+function setView(v){document.body.dataset.v=v;$('home').hidden=v==='home';$('proj').hidden=v!=='draw';if(v!=='draw')$('asta').hidden=true;
   if(v!=='draw'){document.body.classList.remove('org','proj');$('proj').setAttribute('aria-pressed','false');$('proj').textContent='Modalità proiettore'}}
 function resetStage(){['pos','team'].forEach(k=>{$(k).textContent='?';$(k).classList.remove('done','spin')});say('')}
 function stopAll(){if(unsub){unsub();unsub=null}if(unP){unP();unP=null}$('viewers').hidden=true}
@@ -115,6 +115,7 @@ function render(){
     else{s.textContent='—';s.style.opacity='.5'}
     li.append(b,s);l.appendChild(li);
   }
+  $('asta').hidden=!(org&&fin);$('asta').href='asta.html#/'+curId;
   $('draw').disabled=busy||fin;$('auto').disabled=busy||fin;$('reset').disabled=busy;$('del').disabled=busy;$('copy').disabled=!fin;
   $('minus').disabled=busy||started()||S.n<=MIN;$('plus').disabled=busy||started()||S.n>=MAX;
   $('draw').textContent=fin?'Sorteggio completo':(started()?'Estrai prossima posizione':'Estrai posizione');
