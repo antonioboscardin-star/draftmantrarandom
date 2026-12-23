@@ -314,8 +314,9 @@ function renderCall(){
     if(!roles.length)pc.append(el('span',{class:'hint',text:'Nessun pacchetto possibile con i limiti attuali: usa "Termina asta".'}));
     else{
       if(cfg.mode==='classic'){
-        if(!roles.includes(packRole))packRole=roles[0];
-        const sel=el('select',{'aria-label':'Ruolo del pacchetto',style:'width:auto'},roles.map(r=>el('option',{value:r,text:L.RNAME[r]})));
+        if(packRole!=='rnd'&&!roles.includes(packRole))packRole=roles[0];
+        const sel=el('select',{'aria-label':'Ruolo del pacchetto',style:'width:auto'},
+          el('option',{value:'rnd',text:'Ruolo casuale'}),roles.map(r=>el('option',{value:r,text:L.RNAME[r]})));
         sel.value=packRole;sel.onchange=()=>{packRole=sel.value};pc.append(sel);
       }
       pc.append(el('button',{class:'btn go',text:'Estrai pacchetto',onclick:()=>extractPack()}));
@@ -501,9 +502,17 @@ async function doCall(ids){
 async function extractPack(){
   await exclusive(async()=>{
     if(st.phase!=='running'||st.pack)return;
-    const ns=L.extractPack(cfg,st,D,db.now(),packRole,rnd);
+    // "Ruolo casuale": il sistema sceglie a sorte tra i ruoli ancora estraibili, provando gli altri se uno non è utilizzabile
+    let cand=[packRole];
+    if(cfg.mode==='classic'&&packRole==='rnd'){
+      cand=L.packRoles(cfg,D);
+      for(let i=cand.length-1;i>0;i--){const j=rnd(i+1);[cand[i],cand[j]]=[cand[j],cand[i]]}
+    }
+    let ns=null,used='';
+    for(const r of cand){ns=L.extractPack(cfg,st,D,db.now(),r,rnd);if(ns){used=r;break}}
     if(!ns){toast('Nessuna squadra può scegliere da questo pacchetto: cambia ruolo o termina l\'asta.',true);return}
     await writeState(ns);
+    if(packRole==='rnd'&&used)toast('Estratto un pacchetto di '+L.RNAME[used].toLowerCase()+'.');
   });
 }
 async function startAsta(){
