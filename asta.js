@@ -42,7 +42,7 @@ async function makeDb(){
 
 /* ================= Stato ================= */
 let db=null,id='',cfg=null,players=[],st=null,picks={},teams={},online={},replies={},D=null;
-let me=null,isAdmin=false,leaveP=null,joinedTeam=-1,pendingCall=null,armed=null,raf=false;
+let me=null,isAdmin=false,leaveP=null,joinedTeam=-1,pendingCall=null,armed=null,raf=false,dead=false,deleting=false,tickT=null;
 let qtxt='',roleF='',showMax=60,packRole='',lastBeep='',lastEnd='',expKey='',callsInit=false,procN={};
 const roseOpen=new Set();let roseInit=false;
 const AR=()=>'auctions/'+id,LS=()=>'fanta-asta-'+id;
@@ -182,8 +182,17 @@ async function enter(){
   db.on(AR()+'/online',o=>{online=o||{};changed()});
   db.on(AR()+'/replies',r=>{replies=r||{};checkReply()});
   if(isAdmin)db.on(AR()+'/calls',onCalls);
-  setInterval(tick,250);
+  db.on(AR()+'/cfg',c=>{if(!c&&!deleting)gone()});
+  tickT=setInterval(tick,250);
   bindUi();
+}
+// L'asta è stata eliminata dall'admin: si smette di ascoltare e si avvisa
+function gone(){
+  if(dead)return;dead=true;clearInterval(tickT);
+  if(leaveP){leaveP();leaveP=null}
+  localStorage.removeItem(LS());
+  $('meBox').hidden=true;
+  msg("L'asta è stata eliminata dall'amministratore.");
 }
 const sameK=(t,k)=>teams&&teams[t]&&teams[t].k===k;
 async function restoreMe(){
@@ -192,7 +201,7 @@ async function restoreMe(){
   if(s&&sameK(s.team,s.k))me={sid,team:s.team,k:s.k};else localStorage.removeItem(LS());
 }
 function changed(){
-  if(!st||!cfg)return;
+  if(dead||!st||!cfg)return;
   D=L.derive(cfg,players,picks);
   if(me&&!sameK(me.team,me.k)){me=null;localStorage.removeItem(LS());toast("L'admin ha disassociato la tua sessione dalla squadra.",true)}
   syncPresence();schedule();
@@ -229,7 +238,7 @@ async function releaseTeam(t){
 
 /* ================= Render ================= */
 function render(){
-  if(!st||!cfg||!D)return;
+  if(dead||!st||!cfg||!D)return;
   renderHeader();
   if(st.phase==='lobby'){view('lobby');renderLobby()}else{view('run');renderRun()}
 }
@@ -424,7 +433,7 @@ function beep(n,long){
   }
 }
 function tick(){
-  if(!st||!cfg||!D)return;
+  if(dead||!st||!cfg||!D)return;
   updateClock();
   if(st.phase!=='running'||st.cur<0)return;
   const rem=remaining(),key=st.v+'-'+st.cur;
@@ -525,6 +534,18 @@ async function undo(key){
     toast('Acquisto annullato: asta in pausa, premi Riprendi.');
   });
 }
+async function deleteAsta(){
+  if(!isAdmin)return;
+  const n=D?D.list.length:0;
+  if(!confirm('Eliminare definitivamente l\'asta "'+cfg.name+'"?\n\nVengono cancellati configurazione, listone, rose ('+n+' acquisti), storico e sessioni dei partecipanti. L\'operazione non si può annullare.\n\nIl sorteggio resta e potrai creare una nuova asta da lì.'))return;
+  await exclusive(async()=>{
+    deleting=true;
+    try{await db.remove(AR())}
+    catch(e){deleting=false;toast('Eliminazione non riuscita: '+e.message+'. Le regole Firebase aggiornate sono state pubblicate?',true);return}
+    dead=true;clearInterval(tickT);
+    location.href='index.html#/gestisci/'+id;
+  });
+}
 function exportCsv(){
   const name=(cfg.name||'asta').replace(/[^\p{L}\p{N} ._-]/gu,'').trim()||'asta';
   const a=el('a',{href:URL.createObjectURL(new Blob([L.buildCsv(cfg,D)],{type:'text/csv;charset=utf-8'})),download:'Asta '+name+'.csv'});
@@ -550,6 +571,7 @@ function bindUi(){
   $('btnImport').onclick=()=>$('impFile').click();
   $('impFile').onchange=async()=>{const f=$('impFile').files[0];$('impFile').value='';if(f)await importSituation(f)};
   $('btnExport0').onclick=exportCsv;$('bExport').onclick=exportCsv;
+  $('btnDel').onclick=deleteAsta;$('bDel').onclick=deleteAsta;
   $('bPause').onclick=togglePause;$('bPass').onclick=passTurn;$('bEnd').onclick=endAsta;
   let qt=null;$('q').oninput=()=>{clearTimeout(qt);qt=setTimeout(()=>{qtxt=$('q').value;showMax=60;renderCall()},120)};
   document.querySelectorAll('.tabbar [data-t]').forEach(b=>b.onclick=()=>{
