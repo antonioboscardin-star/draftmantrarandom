@@ -1,0 +1,86 @@
+{
+  "rules": {
+    "draws": {
+      ".read": true,
+      "$id": {
+        ".write": "auth != null && (!data.exists() || data.child('owner').val() === auth.uid)",
+        ".validate": "newData.child('owner').val() === (data.exists() ? data.child('owner').val() : auth.uid)",
+        "name": { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "n": { ".validate": "newData.isNumber() && newData.val() >= 6 && newData.val() <= 14" },
+        "owner": { ".validate": true },
+        "names": { ".validate": true },
+        "freePos": { ".validate": true },
+        "freeTeams": { ".validate": true },
+        "result": { ".validate": true },
+        "last": { ".validate": true },
+        "created": { ".validate": true },
+        "$other": { ".validate": false }
+      }
+    },
+    "presence": {
+      "$id": {
+        ".read": true,
+        "$pid": {
+          ".write": "auth != null",
+          ".validate": "newData.val() === true"
+        }
+      }
+    },
+    "auctions": {
+      "$id": {
+        "cfg": {
+          ".read": true,
+          ".write": "auth != null && ((!data.exists() && root.child('draws').child($id).child('owner').val() === auth.uid) || data.child('owner').val() === auth.uid)",
+          ".validate": "newData.hasChildren(['owner','n','mode','kind']) && newData.child('owner').val() === auth.uid"
+        },
+        "players": {
+          ".read": true,
+          ".write": "auth != null && root.child('auctions').child($id).child('cfg').child('owner').val() === auth.uid"
+        },
+        "state": {
+          ".read": true,
+          ".write": "auth != null && root.child('auctions').child($id).child('cfg').child('owner').val() === auth.uid"
+        },
+        "picks": {
+          ".read": true,
+          ".write": "auth != null && root.child('auctions').child($id).child('cfg').child('owner').val() === auth.uid"
+        },
+        "replies": {
+          ".read": true,
+          "$t": {
+            ".write": "auth != null && root.child('auctions').child($id).child('cfg').child('owner').val() === auth.uid"
+          }
+        },
+        "teams": {
+          ".read": true,
+          "$t": {
+            ".write": "auth != null && (!data.exists() || root.child('auctions').child($id).child('cfg').child('owner').val() === auth.uid)",
+            ".validate": "newData.hasChildren(['k'])"
+          }
+        },
+        "sessions": {
+          "$sid": {
+            ".read": true,
+            ".write": "auth != null && !data.exists()",
+            ".validate": "newData.hasChildren(['team','k'])"
+          }
+        },
+        "online": {
+          ".read": true,
+          "$t": {
+            ".write": "auth != null",
+            "$p": { ".validate": "newData.val() === true" }
+          }
+        },
+        "calls": {
+          ".read": "auth != null && root.child('auctions').child($id).child('cfg').child('owner').val() === auth.uid",
+          "$t": {
+            ".write": "auth != null",
+            ".validate": "newData.hasChildren(['sid','n'])"
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

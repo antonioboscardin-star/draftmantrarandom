@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a1236">
+<title>FantaHub – Asta</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%9A%BD%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="asta.css">
+</head>
+<body data-v="msg">
+<header class="top">
+  <div class="brand"><span class="logo" aria-hidden="true">⚽</span><span class="bt">FANTA<b>HUB</b></span><span class="tag">ASTA</span></div>
+  <nav>
+    <span class="pill" id="meBox" hidden><span id="meTeam"></span><button class="mini" id="sessBtn" title="Copia l'ID sessione"><span class="lbl">Sessione </span><b id="sessId"></b></button><button class="mini" id="logout">Esci</button></span>
+    <a class="nav" id="backLink" href="index.html">← Sorteggio</a>
+  </nav>
+</header>
+
+<main class="wrap">
+<h1 id="aName">Asta</h1>
+<p class="sub" id="aSub"></p>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- Messaggi / caricamento -->
+<section class="view" id="vMsg"><div class="panel"><p id="msgText">Caricamento…</p></div></section>
+
+<!-- Recupero listone mancante (solo admin) -->
+<section class="view" id="vFix"><div class="panel">
+  <h2>Listone mancante</h2><p class="hint">L'asta esiste ma il listone non è stato salvato. Ricaricalo per continuare.</p>
+  <input type="file" id="fixFile" accept=".xlsx,.xls,.csv"><p class="hint" id="fixInfo"></p>
+  <button class="btn go" id="fixBtn" disabled>Salva listone</button></div></section>
+
+<!-- Configurazione -->
+<section class="view" id="vCfg">
+  <form id="cfgForm" data-mode="classic" data-kind="draft" onsubmit="return false">
+  <div class="panel">
+    <h2>Sorteggio di partenza</h2>
+    <div class="grid2">
+      <label>Nome asta<input id="cName" readonly></label>
+      <label>Numero squadre<input id="cN" readonly></label>
+    </div>
+    <p class="hint">Ordine di prima chiamata</p>
+    <ol class="chips" id="cOrder"></ol>
+  </div>
+  <div class="panel">
+    <h2>Regole</h2>
+    <div class="grid3">
+      <label>Modalità<select id="cMode"><option value="classic">Classic</option><option value="mantra">Mantra</option></select></label>
+      <label>Tipo asta<select id="cKind"><option value="draft">Draft</option><option value="pack">PackDraft</option></select></label>
+      <label>Campionato<select id="cLeague"><option value="seriea">Serie A</option><option value="euro">Euroleghe</option></select></label>
+    </div>
+    <div class="grid3 only-draft">
+      <label>Tempo di chiamata (secondi)<input id="cCall" type="number" min="5" max="600" value="30"></label>
+      <label>Salta turno<select id="cSkip"><option value="0">No</option><option value="1">Sì</option></select></label>
+      <p class="hint">Se il tempo scade e "Salta turno" è Sì, viene assegnato un giocatore a caso e si passa al successivo. Se è No non succede nulla.</p>
+    </div>
+    <div class="grid3 only-pack">
+      <label>Tempo primo giro (s)<input id="cFirst" type="number" min="5" max="600" value="25"></label>
+      <label>Tempo giri successivi (s)<input id="cNext" type="number" min="5" max="600" value="15"></label>
+      <label>Giocatori per pacchetto<input id="cSize" type="number" min="6" max="60"></label>
+      <p class="hint only-pack">Alla scadenza viene assegnato il giocatore con FVM più alto del pacchetto. Minimo: numero di partecipanti.</p>
+    </div>
+    <div class="only-classic">
+      <p class="hint">Giocatori da acquistare per ruolo</p>
+      <div class="grid4">
+        <label>P<input id="qP" type="number" min="0" max="10" value="3"></label>
+        <label>D<input id="qD" type="number" min="0" max="20" value="8"></label>
+        <label>C<input id="qC" type="number" min="0" max="20" value="8"></label>
+        <label>A<input id="qA" type="number" min="0" max="20" value="6"></label>
+      </div>
+    </div>
+    <div class="only-mantra">
+      <p class="hint">Giocatori in rosa (minimo – massimo)</p>
+      <div class="grid3"><label>Minimo<input id="mMin" type="number" min="1" max="60" value="28"></label>
+        <label>Massimo<input id="mMax" type="number" min="1" max="60" value="32"></label></div>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>Listone</h2>
+    <p class="hint">File Excel (.xlsx) o CSV con colonne Id, R, RM, Nome, Squadra, FVM, FVM M. Per le Euroleghe anche Nazione.
+      Facoltativa: colonna <b>Coppia</b> (stesso codice per i due portieri di un blocco porta, usata solo nel PackDraft).</p>
+    <input type="file" id="cFile" accept=".xlsx,.xls,.csv">
+    <div id="cFileInfo" class="info"></div>
+  </div>
+  <div class="panel"><div class="actions"><button class="btn go" id="cCreate" type="button">Crea asta</button></div><p class="msg" id="cMsg"></p></div>
+  </form>
+</section>
+
+<!-- Sala d'attesa -->
+<section class="view" id="vLobby">
+  <div class="panel adm" id="shareBox">
+    <h2>Invita i partecipanti</h2>
+    <div class="share"><input id="shLink" readonly aria-label="Link da condividere"><button class="btn go" id="shCopy">Copia link</button></div>
+    <p class="hint">Codice asta: <b id="shCode"></b> — chi apre il link sceglie la propria squadra.</p>
+  </div>
+  <div class="panel">
+    <h2>Squadre collegate <span class="chip" id="lbCount"></span></h2>
+    <div class="teamgrid" id="lbTeams"></div>
+  </div>
+  <div class="panel" id="lbJoin">
+    <h2>Hai già una sessione?</h2>
+    <div class="share"><input id="sidIn" placeholder="ID sessione" maxlength="12" autocomplete="off" aria-label="ID sessione"><button class="btn" id="sidBtn">Rientra</button></div>
+  </div>
+  <div class="panel adm">
+    <h2>Avvio</h2>
+    <p class="hint" id="lbSummary"></p>
+    <div class="actions">
+      <button class="btn go" id="btnStart">Avvia asta</button>
+      <button class="btn" id="btnImport">Carica situazione (CSV)</button>
+      <button class="btn" id="btnExport0">Esporta CSV</button>
+      <input type="file" id="impFile" accept=".csv,.txt" hidden>
+    </div>
+    <p class="hint" id="impMsg"></p>
+  </div>
+</section>
+
+<!-- Asta in corso -->
+<section class="view" id="vRun" data-tab="call">
+  <div class="panel status" id="status">
+    <div class="st-top">
+      <div><div class="k" id="stPhase"></div><div class="who" id="stWho"></div></div>
+      <div class="clock" id="clock" aria-live="off">--</div>
+    </div>
+    <div class="tbar" aria-hidden="true"><i id="tbar"></i></div>
+    <ol class="order" id="orderRow"></ol>
+    <div class="actions adm" id="admBar">
+      <button class="btn" id="bPause">Pausa</button>
+      <button class="btn" id="bPass">Passa turno</button>
+      <button class="btn red" id="bEnd">Termina asta</button>
+      <button class="btn" id="bExport">Esporta CSV</button>
+    </div>
+  </div>
+
+  <div class="board">
+    <section class="panel tabp" id="pCall" aria-labelledby="hCall">
+      <h2 id="hCall">Chiamata</h2>
+      <div id="callInfo" class="callinfo"></div>
+      <div id="packCtl" class="actions adm"></div>
+      <div id="drawArea">
+        <div class="searchbar"><input id="q" type="search" placeholder="Cerca giocatore o squadra…" autocomplete="off" aria-label="Cerca giocatore">
+          <div class="filters" id="roleF" role="group" aria-label="Filtra per ruolo"></div></div>
+        <div class="plist" id="plist"></div>
+      </div>
+      <div id="packArea" class="packgrid"></div>
+    </section>
+    <div class="side">
+      <section class="panel tabp" id="pRose" aria-labelledby="hRose"><h2 id="hRose">Rose</h2><div id="roseList" class="roses"></div></section>
+      <section class="panel tabp" id="pHist" aria-labelledby="hHist"><h2 id="hHist">Storico acquisti</h2><div id="histList" class="hist"></div></section>
+    </div>
+  </div>
+  <nav class="tabbar" aria-label="Sezioni">
+    <button data-t="call" aria-pressed="true">Chiamata</button>
+    <button data-t="rose" aria-pressed="false">Rose</button>
+    <button data-t="hist" aria-pressed="false">Storico</button>
+    <span class="mini-clock" id="miniClock" aria-hidden="true"></span>
+  </nav>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script type="module" src="asta.js"></script>
+</body>
+</html>
