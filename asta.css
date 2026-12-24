@@ -287,3 +287,6 @@ label.chk input{width:18px;height:18px;flex:none;margin:0}
 label.inl input{width:76px;margin:0}
 span.inl.trimlb{gap:8px;flex-wrap:wrap}
 span.inl.trimlb input{width:76px}
+
+.lft{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
+.lft .nav{font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;font-family:inherit}
