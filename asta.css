@@ -262,3 +262,28 @@ details.rcard summary small{display:block;color:var(--muted);font-weight:600;fon
 .rbadge i{font-style:normal;line-height:1}
 .rbadge.m{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;overflow:hidden}
 .rbadge.m1{font-size:20px}.rbadge.m2{font-size:15px}.rbadge.m3{font-size:12px}
+
+/* conferma con doppio click */
+.btn.armed,.ib.armed{background:var(--danger,#f0524f)!important;border-color:var(--danger,#f0524f)!important;color:#fff!important;animation:armp .8s ease-in-out infinite alternate}
+@keyframes armp{from{box-shadow:0 0 0 0 rgba(240,82,79,.0)}to{box-shadow:0 0 0 4px rgba(240,82,79,.35)}}
+/* tagli automatici */
+.trim{margin-top:14px;padding-top:12px;border-top:1px solid var(--line,rgba(255,255,255,.12))}
+.trimrow{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center}
+.chk{display:inline-flex;align-items:center;gap:8px;font-weight:700;cursor:pointer}
+.chk input{width:18px;height:18px;accent-color:var(--accent,#38bdf8)}
+.inl{display:inline-flex;align-items:center;gap:6px}
+.inl input{width:72px}
+.trimlb{margin-left:6px}
+.trimtab{border-collapse:collapse;margin:6px 0;font-size:14px}
+.trimtab td,.trimtab th{padding:3px 12px 3px 0;text-align:left;font-weight:500}
+.trimtab th{opacity:.7;font-weight:600}
+.trimtab .num{text-align:right}
+.trim details{margin-top:6px}
+.trim details summary{cursor:pointer;color:var(--accent,#38bdf8)}
+.trim .xl{max-height:220px;overflow:auto;font-size:13px;margin-top:6px;columns:2;column-gap:20px}
+@media(max-width:600px){.trim .xl{columns:1}}
+label.chk,label.inl{display:inline-flex;flex-direction:row;align-items:center;gap:8px;margin:0}
+label.chk input{width:18px;height:18px;flex:none;margin:0}
+label.inl input{width:76px;margin:0}
+span.inl.trimlb{gap:8px;flex-wrap:wrap}
+span.inl.trimlb input{width:76px}

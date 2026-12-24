@@ -8,7 +8,7 @@ const num=x=>{const v=Number(String(x).replace(',','.'));return Number.isFinite(
 
 /* ---------- Listone ---------- */
 const ALIAS={id:['id','codice','codicegiocatore'],r:['r','ruolo'],rm:['rm','ruolom','ruolomantra'],n:['nome','giocatore'],
-  t:['squadra','team'],c:['nazione','paese'],f:['fvm'],fm:['fvmm'],
+  t:['squadra','team'],c:['nazione','paese'],f:['fvm'],fm:['fvmm'],g:['pv','pg','presenze','partitegiocate','giocate'],
   p:['coppia','blocco','bloccoporta','coppiaportieri','coppieportieri','pair']};
 const LABEL={id:'Id',r:'R',n:'Nome',t:'Squadra',f:'FVM'};
 
@@ -23,6 +23,7 @@ export function parseListone(rows){
   if(out.errors.length)return out;
   if(col.fm===undefined)out.warnings.push('Colonna "FVM M" assente: per il Mantra uso FVM.');
   if(col.rm===undefined)out.warnings.push('Colonna "RM" assente: il ruolo Mantra non sarà mostrato.');
+  if(col.g===undefined)out.warnings.push('Colonna "Pv" (presenze) assente: i tagli automatici useranno solo il FVM.');
   out.hasNation=col.c!==undefined;out.hasPair=col.p!==undefined;
   const seen=new Set(),dup=[];let badRole=0,badFvm=0;
   for(let i=h+1;i<rows.length;i++){
@@ -34,7 +35,7 @@ export function parseListone(rows){
     let fm=col.fm===undefined?f:num(r[col.fm]);if(Number.isNaN(fm)){fm=f;badFvm++}
     if(seen.has(id)){dup.push(id);continue}seen.add(id);
     out.players.push({id,r:role,rm:col.rm===undefined?'':String(r[col.rm]).trim(),n:String(r[col.n]).trim(),t:String(r[col.t]).trim(),
-      c:col.c===undefined?'':String(r[col.c]).trim(),f,fm,p:col.p===undefined?'':String(r[col.p]).trim()});
+      c:col.c===undefined?'':String(r[col.c]).trim(),f,fm,g:col.g===undefined?0:(num(r[col.g])||0),p:col.p===undefined?'':String(r[col.p]).trim()});
   }
   if(dup.length)out.errors.push('Id duplicati nel listone: '+dup.slice(0,5).join(', ')+(dup.length>5?'…':''));
   if(badRole)out.warnings.push(badRole+' righe con ruolo non valido, saltate.');
@@ -49,14 +50,14 @@ export function parseListone(rows){
   }
   return out;
 }
-export const packPlayers=ps=>ps.map(p=>[p.id,p.r,p.rm||'',p.n,p.t,p.c||'',p.f,p.fm,p.p||'']);
-export const unpackPlayers=o=>arr(o).map(a=>{a=arr(a);return{id:a[0],r:a[1],rm:a[2]||'',n:a[3],t:a[4],c:a[5]||'',f:a[6],fm:a[7],p:a[8]||''}});
+export const packPlayers=ps=>ps.map(p=>[p.id,p.r,p.rm||'',p.n,p.t,p.c||'',p.f,p.fm,p.p||'',p.g||0]);
+export const unpackPlayers=o=>arr(o).map(a=>{a=arr(a);return{id:a[0],r:a[1],rm:a[2]||'',n:a[3],t:a[4],c:a[5]||'',f:a[6],fm:a[7],p:a[8]||'',g:+a[9]||0}});
 export const fvmOf=(p,mode)=>mode==='mantra'?p.fm:p.f;
 
 /* ---------- Normalizzazione dati letti da Firebase (array/oggetti vuoti spariscono) ---------- */
 export function normCfg(c){
   const q=c.quota||{};
-  return{...c,lockOrder:!!c.lockOrder,names:arr(c.names).map(String),order:arr(c.order).map(Number),quota:{P:+q.P||0,D:+q.D||0,C:+q.C||0,A:+q.A||0}};
+  return{...c,lockOrder:!!c.lockOrder,gk:c.gk==null?3:+c.gk||0,names:arr(c.names).map(String),order:arr(c.order).map(Number),quota:{P:+q.P||0,D:+q.D||0,C:+q.C||0,A:+q.A||0}};
 }
 export function normState(s){
   const st={v:0,phase:'lobby',round:0,order:[],done:[],tn:0,cur:-1,deadline:0,remain:0,pack:null,sq:0,...(s||{})};
@@ -154,27 +155,23 @@ export function poolFor(cfg,free,role){
   if(role==='M')return free.filter(p=>p.r!=='P');
   return free.slice();
 }
+// Pacchetto con FVM coerente: si estrae a sorte un giocatore "seme" del ruolo; si considerano i `size` giocatori
+// con FVM subito superiore e i `size` subito inferiore (se da un lato ne mancano, si allarga l'altro lato);
+// tra questi (compreso il giocatore di riferimento) si estraggono a sorte `size` giocatori. Vale per Classic (ruolo) e Mantra (portieri / movimento).
 export function makePack(cfg,free,size,role,rnd){
-  const pool=poolFor(cfg,free,role);
-  const units=buildUnits(cfg,pool);
+  const units=buildUnits(cfg,poolFor(cfg,free,role));
   size=Math.min(size,units.length);
-  let chosen=[];
-  if(cfg.mode==='classic'){
-    for(let i=units.length-1;i>0;i--){const j=rnd(i+1);[units[i],units[j]]=[units[j],units[i]]}
-    chosen=units.slice(0,size);
-  }else{
-    // equilibrio: il listone libero ordinato per FVM viene diviso in `size` fasce, un giocatore a sorte per fascia,
-    // con peso minore per i ruoli già presenti nel pacchetto
-    units.sort((a,b)=>b.v-a.v);
-    const per=units.length/size,cnt={P:0,D:0,C:0,A:0};
-    for(let i=0;i<size;i++){
-      const lo=Math.floor(i*per),hi=Math.max(lo+1,Math.floor((i+1)*per)),band=units.slice(lo,hi);
-      const w=band.map(u=>1/(1+cnt[u.r]*2)),tot=w.reduce((a,b)=>a+b,0);
-      let x=rnd(1000000)/1000000*tot,k=0;while(k<band.length-1&&x>=w[k]){x-=w[k];k++}
-      chosen.push(band[k]);cnt[band[k].r]++;
-    }
-  }
-  return chosen.sort((a,b)=>b.v-a.v).map(u=>u.ids);
+  if(size<=0)return[];
+  for(let i=units.length-1;i>0;i--){const j=rnd(i+1);[units[i],units[j]]=[units[j],units[i]]}   // a parità di FVM l'ordine è casuale
+  const val=u=>u.v/u.ids.length;
+  units.sort((a,b)=>val(b)-val(a));
+  const s=rnd(units.length),above=s,below=units.length-1-s;
+  let na=Math.min(size,above),nb=Math.min(size,below);
+  if(na<size)nb=Math.min(below,size+(size-na));
+  if(nb<size)na=Math.min(above,size+(size-nb));
+  const cand=units.slice(s-na,s).concat([units[s]],units.slice(s+1,s+1+nb)); // il giocatore di riferimento è anch'esso estraibile
+  for(let i=cand.length-1;i>0;i--){const j=rnd(i+1);[cand[i],cand[j]]=[cand[j],cand[i]]}
+  return cand.slice(0,size).sort((a,b)=>val(b)-val(a)).map(u=>u.ids);
 }
 // tipi di pacchetto selezionabili: almeno una squadra può ancora sceglierne uno e ci sono giocatori liberi
 // Classic: un ruolo. Mantra: 'P' (portieri) e 'M' (movimento).
@@ -195,7 +192,8 @@ export function extractPack(cfg,st,D,now,role,rnd){
 export function autoPick(cfg,st,D,team,how){
   const roster=D.rosters[team];
   if(cfg.kind==='draft'){
-    const c=D.free.filter(p=>fits(cfg,roster,[p]));
+    // assegnazione casuale tra i primi 20 liberi per FVM
+    const c=D.free.filter(p=>fits(cfg,roster,[p])).sort((a,b)=>fvmOf(b,cfg.mode)-fvmOf(a,cfg.mode)||(b.g||0)-(a.g||0)).slice(0,20);
     return c.length?[c[Math.floor(how()*c.length)].id]:null;
   }
   let best=null,bv=-1;
@@ -304,4 +302,53 @@ export function parseSituation(text,cfg,players){
 }
 export function importPicks(cfg,list,now){
   const out={};list.forEach((x,i)=>{out[String(i+1).padStart(5,'0')]={t:x.t,ids:x.ids,r:0,ts:now,a:3,s:i+1}});return out;
+}
+
+/* ---------- Tagli automatici del listone ---------- */
+// Tiene al massimo (100+pct)% dei giocatori che serviranno, scartando prima chi ha meno presenze (Pv) e, a parità, FVM più basso.
+// Classic: per ruolo. Mantra: portieri a parte; movimento in totale, con i tagli ripartiti tra D/C/A in proporzione al listone.
+// taken = id già assegnati (aste di riparazione): non si toccano e riducono i posti ancora da riempire.
+export function trimPlan(players,cfg,pct,taken){
+  pct=Math.max(0,Math.min(300,Number(pct)||0));
+  const tk=taken||new Set(),mantra=cfg.mode==='mantra',f=p=>mantra?p.fm:p.f;
+  const ceil=x=>Math.ceil(+x.toFixed(6)),want=slots=>ceil(slots*(100+pct)/100);
+  const free=players.filter(p=>!tk.has(p.id)),takenN=fn=>players.filter(p=>tk.has(p.id)&&fn(p)).length;
+  const groups=[]; // {label,key,pool,slots}
+  if(!mantra){
+    for(const r of ROLES)groups.push({key:r,label:RNAME[r],pool:free.filter(p=>p.r===r),slots:Math.max(0,cfg.n*cfg.quota[r]-takenN(p=>p.r===r))});
+  }else{
+    const gk=Math.max(0,Math.min(cfg.maxTot,cfg.gk==null?3:cfg.gk));
+    groups.push({key:'P',label:RNAME.P,pool:free.filter(p=>p.r==='P'),slots:Math.max(0,cfg.n*gk-takenN(p=>p.r==='P'))});
+    groups.push({key:'M',label:RNAME.M,pool:free.filter(p=>p.r!=='P'),slots:Math.max(0,cfg.n*(cfg.maxTot-gk)-takenN(p=>p.r!=='P'))});
+  }
+  const worse=(a,b)=>a.g-b.g||a.f-b.f; // a prima di b = a da scartare prima
+  const unitsOf=pool=>{ // i blocchi porta (coppie) si tengono o si scartano insieme
+    const u=[],pr=new Map();
+    for(const p of pool){if(p.r==='P'&&p.p&&cfg.kind==='pack'){(pr.get(p.p)||pr.set(p.p,[]).get(p.p)).push(p)}else u.push([p])}
+    for(const g of pr.values()){if(g.length===2)u.push(g);else g.forEach(p=>u.push([p]))}
+    const m=x=>({g:x.reduce((s,p)=>s+(p.g||0),0)/x.length,f:x.reduce((s,p)=>s+f(p),0)/x.length});
+    return u.map(x=>({pl:x,...m(x)})).sort(worse);
+  };
+  const removed=new Set(),rows=[];
+  const cut=(g,keep)=>{
+    let left=g.pool.length;const us=unitsOf(g.pool);
+    for(const u of us){if(left-u.pl.length<keep)continue;if(left<=keep)break;u.pl.forEach(p=>removed.add(p.id));left-=u.pl.length}
+    return left;
+  };
+  if(!mantra){
+    for(const g of groups){const keep=Math.min(g.pool.length,want(g.slots));const left=cut(g,keep);rows.push({key:g.key,label:g.label,have:g.pool.length,need:g.slots,keep:left})}
+  }else{
+    const P=groups[0],M=groups[1];
+    {const keep=Math.min(P.pool.length,want(P.slots));const left=cut(P,keep);rows.push({key:'P',label:P.label,have:P.pool.length,need:P.slots,keep:left})}
+    const keepM=Math.min(M.pool.length,want(M.slots));
+    const roles=['D','C','A'].map(r=>({r,pool:M.pool.filter(p=>p.r===r)}));
+    // ripartizione per ruolo classic (metodo dei resti maggiori)
+    let rest=keepM;const quota=roles.map(x=>{const q=M.pool.length?keepM*x.pool.length/M.pool.length:0;return{...x,k:Math.floor(q),fr:q-Math.floor(q)}});
+    rest-=quota.reduce((s,x)=>s+x.k,0);quota.slice().sort((a,b)=>b.fr-a.fr).slice(0,rest).forEach(x=>x.k++);
+    let tot=0;
+    for(const x of quota){const left=cut({pool:x.pool},Math.min(x.pool.length,x.k));tot+=left;rows.push({key:x.r,label:RNAME[{D:'D',C:'C',A:'A'}[x.r]],have:x.pool.length,need:null,keep:left})}
+    rows.splice(1,0,{key:'M',label:RNAME.M+' (totale)',have:M.pool.length,need:M.slots,keep:tot,total:true});
+  }
+  const kept=players.filter(p=>!removed.has(p.id));
+  return{kept,removed:players.filter(p=>removed.has(p.id)),rows,pct};
 }

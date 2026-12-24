@@ -102,9 +102,17 @@
     <h2>Listone</h2>
     <div class="info" id="cDefInfo"></div>
     <p class="hint">Vuoi usarne uno diverso solo per questa asta? Carica un file Excel (.xlsx) o CSV con colonne Id, R, RM, Nome, Squadra, FVM, FVM M (per le Euroleghe anche Nazione).
-      Facoltativa: colonna <b>Coppia</b> (stesso codice per i due portieri di un blocco porta, usata solo nel PackDraft).</p>
+      Facoltative: colonna <b>Pv</b> (presenze, usata dai tagli automatici) e colonna <b>Coppia</b> (stesso codice per i due portieri di un blocco porta, usata solo nel PackDraft).</p>
     <input type="file" id="cFile" accept=".xlsx,.xls,.csv">
     <div id="cFileInfo" class="info"></div>
+    <div class="trim">
+      <div class="trimrow">
+        <label class="chk"><input type="checkbox" id="cTrim"> Proponi tagli automatici</label>
+        <label class="inl">Eccedenza massima <input id="cTrimPct" type="number" min="0" max="300" value="30"> %</label>
+      </div>
+      <p class="hint">Nel listone restano al massimo i giocatori che servono più questa percentuale, per ruolo. Si escludono prima quelli con meno presenze (Pv) e, a parità, con FVM più basso. Nel Mantra il conteggio è sul totale dei giocatori di movimento, con i tagli ripartiti tra D, C e A in proporzione. Consigliato nel PackDraft.</p>
+      <div id="cTrimInfo" class="info"></div>
+    </div>
   </div>
   <div class="panel"><div class="actions"><button class="btn go" id="cCreate" type="button">Crea asta</button><a class="btn" href="#/">Annulla</a></div><p class="msg" id="cMsg"></p></div>
   </form>
@@ -128,11 +136,13 @@
       <button class="btn go" id="btnStart">Avvia asta</button>
       <button class="btn" id="btnShuffle">Sorteggia ordine</button>
       <button class="btn" id="btnImport">Carica situazione (CSV)</button>
+      <span class="inl trimlb"><button class="btn" id="btnTrim" type="button">Tagli automatici</button> eccedenza <input id="trimPct" type="number" min="0" max="300" value="30" aria-label="Eccedenza massima in percentuale"> %</span>
       <button class="btn" id="btnExport0">Esporta CSV</button>
       <button class="btn red" id="btnDel">Elimina asta</button>
       <input type="file" id="impFile" accept=".csv,.txt" hidden>
     </div>
     <p class="hint" id="impMsg"></p>
+    <div class="info" id="trimMsg"></div>
   </div>
 </section>
 

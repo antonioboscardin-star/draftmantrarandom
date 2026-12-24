@@ -19,6 +19,19 @@ const view=v=>{document.body.dataset.v=v};
 const msg=(t,back)=>{$('msgText').textContent=t;$('msgBack').hidden=!back;view('msg')};
 let toastT=null;
 function toast(t,bad){const e=$('toast');e.textContent=t;e.classList.toggle('bad',!!bad);e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on'),bad?4200:2600)}
+/* Conferma con doppio click (i popup del browser non funzionano dentro le app): il primo click arma il pulsante, il secondo entro 4 s esegue */
+let armC=null;
+const isArmC=k=>!!armC&&armC.k===k&&Date.now()-armC.ts<4000;
+function dbl(key,msg,fn){
+  return ev=>{
+    const b=ev&&ev.currentTarget;
+    if(isArmC(key)){armC=null;if(b){b.classList.remove('armed');if(b._t0!=null){b.textContent=b._t0;b._t0=null}}fn();return}
+    armC={k:key,ts:Date.now()};
+    if(b){b.classList.add('armed');if(b.textContent.trim()&&b._t0==null){b._t0=b.textContent;b.textContent='Conferma?'}
+      setTimeout(()=>{if(b.isConnected&&b.classList.contains('armed')&&!isArmC(key)){b.classList.remove('armed');if(b._t0!=null){b.textContent=b._t0;b._t0=null}}},4100)}
+    toast((msg?msg+' ':'')+'Clicca di nuovo per confermare.');
+  };
+}
 let queue=Promise.resolve();
 const exclusive=fn=>{queue=queue.then(fn).catch(e=>{console.error(e);toast('Errore: '+(e.message||e),true)});return queue};
 
@@ -106,7 +119,7 @@ async function makeDb(){
 /* ================= Stato ================= */
 let db=null,id='',cfg=null,players=[],st=null,picks={},teams={},online={},replies={},D=null,isSuper=false;
 let me=null,isAdmin=false,leaveP=null,joinedTeam=-1,pendingCall=null,armed=null,raf=false,dead=false,deleting=false,tickT=null;
-let qtxt='',roleF='',showMax=60,packRole='',lastBeep='',lastEnd='',expKey='',callsInit=false,procN={};
+let qtxt='',roleF='',showMax=60,packRole='rnd',lastBeep='',lastEnd='',expKey='',callsInit=false,procN={};
 const roseOpen=new Set();let roseInit=false;
 const AR=()=>'auctions/'+id,UA=()=>'users/'+db.uid+'/aste/';
 const tn=t=>((cfg.names[t]||'')+'').trim()||('Squadra '+(t+1));
@@ -215,19 +228,18 @@ async function renderLg(p,lg,label){
     showListoneInfo(fi,res,lg);
     save.disabled=!!res.errors.length||!res.players.length||(lg==='euro'&&!res.hasNation);
   };
-  save.onclick=async()=>{
-    if(!res)return;if(!confirm('Sostituire il listone predefinito '+label+' con questo file ('+res.players.length+' giocatori)?'))return;
+  save.onclick=dbl('lgsave'+lg,'Sostituire il listone predefinito '+label+' con questo file?',async()=>{
+    if(!res)return;
     save.disabled=true;
     try{
       await db.set('listoni/'+lg,{ts:db.now(),n:res.players.length,by:db.user.email,hasNation:!!res.hasNation,players:L.packPlayers(res.players)});
       toast('Listone '+label+' aggiornato.');await renderLg(p,lg,label);
     }catch(e){save.disabled=false;toast('Salvataggio non riuscito: '+e.message+'. Sei nell\'elenco admins e hai pubblicato le regole?',true)}
-  };
-  reset.onclick=async()=>{
-    if(!confirm('Tornare al listone iniziale incluso nel sito per '+label+'?'))return;
+  });
+  reset.onclick=dbl('lgreset'+lg,'Tornare al listone iniziale incluso nel sito per '+label+'?',async()=>{
     try{await db.remove('listoni/'+lg);toast('Ripristinato il listone iniziale.');await renderLg(p,lg,label)}catch(e){toast('Operazione non riuscita: '+e.message,true)}
-  };
-  p.append(el('p',{class:'hint',text:'Nuovo listone: file Excel (.xlsx) o CSV con colonne Id, R, RM, Nome, Squadra, FVM, FVM M'+(lg==='euro'?', Nazione':'')+'. Facoltativa: Coppia (blocchi porta).'}),
+  });
+  p.append(el('p',{class:'hint',text:'Nuovo listone: file Excel (.xlsx) o CSV con colonne Id, R, RM, Nome, Squadra, FVM, FVM M'+(lg==='euro'?', Nazione':'')+'. Facoltative: Pv (presenze, usate dai tagli automatici) e Coppia (blocchi porta).'}),
     file,fi,el('div',{class:'actions'},save,reset));
 }
 
@@ -289,15 +301,17 @@ const rulesHtml=p=>`
 <div class="only-mantra">
   <p class="hint">Giocatori in rosa (minimo – massimo)</p>
   <div class="grid3"><label>Minimo<input id="${p}Min" type="number" min="1" max="60" value="28"></label>
-    <label>Massimo<input id="${p}Max" type="number" min="1" max="60" value="32"></label></div>
+    <label>Massimo<input id="${p}Max" type="number" min="1" max="60" value="32"></label>
+    <label>Di cui portieri<input id="${p}Gk" type="number" min="0" max="10" value="3"></label></div>
+  <p class="hint">I portieri servono solo per i tagli automatici del listone (portieri a parte, il resto è "movimento").</p>
 </div>`;
 function readRules(p){
   return{callSecs:getNum(p+'Call',30),skip:$(p+'Skip').value==='1',packFirst:getNum(p+'First',25),packNext:getNum(p+'Next',15),packSize:getNum(p+'Size',8),
-    quota:{P:getNum(p+'qP',3),D:getNum(p+'qD',8),C:getNum(p+'qC',8),A:getNum(p+'qA',6)},minTot:getNum(p+'Min',28),maxTot:getNum(p+'Max',32),lockOrder:$(p+'Lock').value==='1'};
+    quota:{P:getNum(p+'qP',3),D:getNum(p+'qD',8),C:getNum(p+'qC',8),A:getNum(p+'qA',6)},minTot:getNum(p+'Min',28),maxTot:getNum(p+'Max',32),gk:getNum(p+'Gk',3),lockOrder:$(p+'Lock').value==='1'};
 }
 function fillRules(p,c){
   $(p+'Call').value=c.callSecs;$(p+'Skip').value=c.skip?'1':'0';$(p+'First').value=c.packFirst;$(p+'Next').value=c.packNext;$(p+'Size').value=c.packSize;
-  L.ROLES.forEach(r=>$(p+'q'+r).value=c.quota[r]);$(p+'Min').value=c.minTot;$(p+'Max').value=c.maxTot;$(p+'Lock').value=c.lockOrder?'1':'0';
+  L.ROLES.forEach(r=>$(p+'q'+r).value=c.quota[r]);$(p+'Min').value=c.minTot;$(p+'Max').value=c.maxTot;$(p+'Gk').value=c.gk==null?3:c.gk;$(p+'Lock').value=c.lockOrder?'1':'0';
 }
 // Controlla coerenza delle regole con il listone (e, a asta avviata, con le rose già formate)
 function checkRules(c,pl,ro){
@@ -317,6 +331,19 @@ function checkRules(c,pl,ro){
     if(ro){const mx=Math.max(0,...ro.map(x=>x.length));if(c.maxTot<mx)return 'Una squadra ha già '+mx+' giocatori: il massimo non può scendere sotto.'}
   }
   return '';
+}
+function trimReport(box,plan,note){
+  box.textContent='';
+  if(!plan){return}
+  const t=el('table',{class:'trimtab'},el('tr',{},el('th',{text:'Ruolo'}),el('th',{class:'num',text:'Nel listone'}),el('th',{class:'num',text:'Da comprare'}),el('th',{class:'num',text:'Restano'})));
+  for(const r of plan.rows)t.append(el('tr',{},el('td',{text:r.label}),el('td',{class:'num',text:r.have}),el('td',{class:'num',text:r.need==null?'':r.need}),el('td',{class:'num',text:r.keep})));
+  box.append(t);
+  if(plan.removed.length){
+    box.append(el('div',{class:'ok',text:'✓ '+plan.removed.length+' giocatori esclusi, '+plan.kept.length+' nel listone.'+(note||'')}));
+    const d=el('details',{},el('summary',{text:'Mostra i giocatori esclusi'}),
+      el('div',{class:'xl'},plan.removed.slice().sort((a,b)=>(a.r<b.r?-1:a.r>b.r?1:0)||a.g-b.g).map(p=>el('div',{text:p.r+' · '+p.n+' ('+p.t+') · Pv '+p.g+' · FVM '+p.f}))));
+    box.append(d);
+  }else box.append(el('div',{class:'hint',text:'Nessun giocatore da escludere con questi parametri.'}));
 }
 async function setupCfg(drawId){
   let dr=null,order=null;
@@ -366,8 +393,22 @@ async function setupCfg(drawId){
     else box.append(el('div',{class:'ok',text:'✓ Listone predefinito '+(lg==='euro'?'Euroleghe':'Serie A')+': '+countsTxt(d.players)}),
       el('div',{class:'hint',text:'Aggiornato il '+fmtDate(d.ts)+(listone&&listone.players.length&&!listone.errors.length?' · verrà usato il file caricato qui sotto':'')}));
   };
-  const sync=()=>{f.dataset.mode=$('cMode').value;f.dataset.kind=$('cKind').value;showListoneInfo($('cFileInfo'),listone,$('cLeague').value);refreshDef()};
-  ['cMode','cKind','cLeague'].forEach(i=>$(i).onchange=sync);listone=null;sync();
+  const curList=()=>{
+    if(listone&&listone.players.length&&!listone.errors.length)return listone.players;
+    const d=defaults[$('cLeague').value];return d&&!d.err?d.players:null;
+  };
+  const trimCfg=()=>({n:dr?dr.n:getNum('cN',8),mode:$('cMode').value,kind:$('cKind').value,...readRules('c')});
+  const refreshTrim=()=>{
+    const box=$('cTrimInfo'),pl=curList();$('cTrimPct').disabled=!$('cTrim').checked;
+    if(!$('cTrim').checked||!pl){box.textContent='';return}
+    trimReport(box,L.trimPlan(pl,trimCfg(),getNum('cTrimPct',30)));
+  };
+  $('cTrim').onchange=refreshTrim;$('cTrimPct').oninput=refreshTrim;
+  f.addEventListener('input',e=>{if(e.target.closest('#cRules')||e.target.id==='cN')refreshTrim()});
+  const sync=()=>{f.dataset.mode=$('cMode').value;f.dataset.kind=$('cKind').value;showListoneInfo($('cFileInfo'),listone,$('cLeague').value);refreshDef().then(refreshTrim)};
+  ['cMode','cLeague'].forEach(i=>$(i).onchange=sync);
+  $('cKind').onchange=()=>{$('cTrim').checked=$('cKind').value==='pack';sync()};
+  $('cTrim').checked=$('cKind').value==='pack';listone=null;sync();
   $('cFile').onchange=async()=>{
     const file=$('cFile').files[0];listone=null;if(!file){sync();return}
     $('cFileInfo').textContent='Lettura in corso…';
@@ -390,7 +431,13 @@ async function setupCfg(drawId){
     if(league==='euro'&&!pl.some(p=>p.c))return bad('Per le Euroleghe il listone deve avere la colonna Nazione.');
     const c={name,owner:db.uid,ownerName:db.user.name,n,names,order:ord.slice(),mode,kind,league,...readRules('c'),nPlayers:pl.length,created:db.now()};
     if(drawId)c.draw=drawId;
-    const e=checkRules(c,pl,null);if(e)return bad(e);
+    let e=checkRules(c,pl,null);if(e)return bad(e);
+    if($('cTrim').checked){
+      const pct=getNum('cTrimPct',30);
+      if(!(pct>=0&&pct<=300))return bad('La percentuale dei tagli deve essere tra 0 e 300.');
+      pl=L.trimPlan(pl,c,pct).kept;c.nPlayers=pl.length;c.trim=pct;
+      e=checkRules(c,pl,null);if(e)return bad(e);
+    }
     $('cCreate').disabled=true;m.textContent='Creazione in corso…';
     id=rid(10);
     try{
@@ -419,7 +466,9 @@ async function enter(){
   db.on(AR()+'/online',o=>{online=o||{};changed()});
   db.on(AR()+'/replies',r=>{replies=r||{};checkReply()});
   if(isAdmin)db.on(AR()+'/calls',onCalls);
-  db.on(AR()+'/cfg',c=>{if(!c){if(!deleting)gone();return}cfg=L.normCfg(c);$('aSub').textContent=descr(cfg);changed()});
+  db.on(AR()+'/cfg',c=>{if(!c){if(!deleting)gone();return}cfg=L.normCfg(c);$('aSub').textContent=descr(cfg);
+    if(!isAdmin&&cfg.nPlayers&&players.length&&cfg.nPlayers!==players.length)db.get(AR()+'/players').then(pl=>{players=L.unpackPlayers(pl);changed()}).catch(()=>{});
+    changed()});
   tickT=setInterval(tick,250);
   bindUi();
 }
@@ -460,7 +509,6 @@ async function claimTeam(t){
 async function releaseTeam(t){
   const mine=me&&me.team===t;
   if(!isAdmin&&!mine)return;
-  if(!confirm(mine?'Lasciare '+tn(t)+'? Potrai sceglierne un\'altra libera.':'Disassociare l\'account da '+tn(t)+'? Un altro partecipante potrà collegarsi.'))return;
   try{await db.remove(AR()+'/teams/'+t);await db.remove(AR()+'/online/'+t)}catch(e){toast('Operazione non riuscita: '+e.message,true);return}
   toast(tn(t)+' liberata.');
 }
@@ -496,8 +544,8 @@ function renderLobby(){
             el('button',{class:'ob',type:'button',text:'↑',disabled:i===0,'aria-label':'Anticipa '+tn(t),onclick:()=>moveOrder(i,-1)}),
             el('button',{class:'ob',type:'button',text:'↓',disabled:i===cfg.order.length-1,'aria-label':'Posticipa '+tn(t),onclick:()=>moveOrder(i,1)})):null,
           !taken&&!me?el('button',{class:'btn go sm',text:'Sono io',onclick:()=>claimTeam(t)}):null,
-          taken&&mine?el('button',{class:'btn sm',text:'Lascia',onclick:()=>releaseTeam(t)}):null,
-          taken&&isAdmin&&!mine?el('button',{class:'btn red sm',text:'Disassocia',onclick:()=>releaseTeam(t)}):null))));
+          taken&&mine?el('button',{class:'btn sm'+(isArmC('rel'+t)?' armed':''),text:isArmC('rel'+t)?'Conferma?':'Lascia',onclick:dbl('rel'+t,'Lasciare '+tn(t)+'? Potrai sceglierne un\'altra libera.',()=>releaseTeam(t))}):null,
+          taken&&isAdmin&&!mine?el('button',{class:'btn red sm'+(isArmC('rel'+t)?' armed':''),text:isArmC('rel'+t)?'Conferma?':'Disassocia',onclick:dbl('rel'+t,'Disassociare l\'account da '+tn(t)+'? Un altro partecipante potrà collegarsi.',()=>releaseTeam(t))}):null))));
   });
   $('lbCount').textContent=occ+'/'+cfg.n+' scelte · '+onl+' online';
   const hasPicks=D.list.length>0;
@@ -650,7 +698,7 @@ function renderHist(){
     box.append(el('div',{class:'hrow'},el('span',{class:'no',text:'#'+k.s}),
       el('div',{},el('div',{},el('b',{text:tn(k.t)}),' → '+names,tag?el('span',{class:'au',text:tag}):null),
         el('div',{class:'t',text:(k.r?'Giro '+k.r+' · ':'')+(k.ts?new Date(k.ts).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}):'')})),
-      isAdmin?el('button',{class:'btn red sm',text:'Annulla',onclick:()=>undo(k.k)}):null));
+      isAdmin?el('button',{class:'btn red sm'+(isArmC('undo'+k.k)?' armed':''),text:isArmC('undo'+k.k)?'Conferma?':'Annulla',onclick:dbl('undo'+k.k,'Annullare l\'acquisto di '+k.ids.map(i=>D.byId.get(i)?.n).join(' + ')+' ('+tn(k.t)+')?',()=>undo(k.k))}):null));
   });
 }
 
@@ -759,8 +807,6 @@ async function extractPack(){
 }
 async function startAsta(){
   if(!isAdmin)return;
-  const miss=cfg.order.filter(t=>!teams[t]||!isOn(t));
-  if(miss.length&&!confirm('Non tutte le squadre sono collegate ('+miss.map(tn).join(', ')+'). Avviare comunque?'))return;
   await exclusive(async()=>{
     const last=D.list.reduce((m,k)=>Math.max(m,k.s||0),0);
     await writeState(L.startState(cfg,D,db.now(),last));
@@ -773,16 +819,13 @@ async function togglePause(){
   });
 }
 async function passTurn(){
-  if(!confirm('Passare il turno a '+tn(st.cur)+'? Potrà chiamare nel giro successivo.'))return;
   await exclusive(async()=>{if(st.phase==='running'&&st.cur>=0)await writeState(L.passTurn(cfg,st,players,picks,db.now()))});
 }
 async function endAsta(){
-  if(!confirm("Terminare l'asta? Le rose restano come sono."))return;
   await exclusive(async()=>writeState({...st,v:st.v+1,phase:'done',cur:-1,deadline:0,remain:0,pack:null}));
 }
 async function undo(key){
   if(!isAdmin)return;const k=picks[key];if(!k)return;
-  if(!confirm('Annullare l\'acquisto di '+k.ids.map(i=>D.byId.get(i)?.n).join(' + ')+' ('+tn(k.t)+')?'))return;
   await exclusive(async()=>{
     const r=L.undoPick(cfg,st,players,picks,key);if(!r)return;
     await writeState(r.state,{['picks/'+key]:null});
@@ -791,8 +834,6 @@ async function undo(key){
 }
 async function deleteAsta(){
   if(!isAdmin)return;
-  const n=D?D.list.length:0;
-  if(!confirm('Eliminare definitivamente l\'asta "'+cfg.name+'"?\n\nVengono cancellati configurazione, listone, rose ('+n+' acquisti) e storico. L\'operazione non si può annullare.'))return;
   await exclusive(async()=>{
     deleting=true;
     try{await db.remove(AR())}
@@ -811,15 +852,22 @@ async function importSituation(file){
   const m=$('impMsg');m.textContent='';
   const res=L.parseSituation(await file.text(),cfg,players);
   if(res.errors.length){m.className='hint err';m.textContent='✗ '+res.errors.slice(0,4).join(' · ')+(res.errors.length>4?' …':'');return}
-  if(D.list.length&&!confirm('Sostituire la situazione già caricata ('+D.list.length+' acquisti)?'))return;
-  if(!confirm('Caricare '+res.picks.length+' acquisti come situazione di partenza?'))return;
-  await db.set(AR()+'/picks',L.importPicks(cfg,res.picks,db.now()));
-  m.className='hint';m.textContent='✓ Caricati '+res.picks.length+' acquisti.'+(res.warnings.length?' '+res.warnings.length+' avvisi.':'');
+  m.className='hint';m.textContent='';
+  const go=el('button',{class:'btn go sm',type:'button',text:'Conferma il caricamento di '+res.picks.length+' acquisti'+(D.list.length?' (sostituisce i '+D.list.length+' già presenti)':''),
+    onclick:dbl('imp','Caricare '+res.picks.length+' acquisti come situazione di partenza?',async()=>{
+      try{await db.set(AR()+'/picks',L.importPicks(cfg,res.picks,db.now()))}catch(e){m.className='hint err';m.textContent='✗ '+e.message;return}
+      m.className='hint';m.textContent='✓ Caricati '+res.picks.length+' acquisti.'+(res.warnings.length?' '+res.warnings.length+' avvisi.':'')+' Ora puoi applicare i tagli automatici al listone.';
+    })});
+  m.append('File letto: '+res.picks.length+' acquisti. ',go);
 }
 async function copyLink(){
   const url=location.href.split('#')[0]+'#/'+id;
   try{await navigator.clipboard.writeText(url);toast("Link copiato: chi lo apre accede con Google e sceglie la squadra.")}
-  catch(e){prompt("Copia il link dell'asta:",url)}
+  catch(e){
+    const ta=el('textarea',{style:'position:fixed;opacity:0',readonly:true});ta.value=url;document.body.append(ta);ta.select();
+    let ok=false;try{ok=document.execCommand('copy')}catch(_){}ta.remove();
+    toast(ok?'Link copiato.':'Copia il link dalla sala d\'attesa o dalla barra degli indirizzi.',!ok);
+  }
 }
 
 /* ---- Opzioni (in pausa) ---- */
@@ -857,14 +905,34 @@ function bindStatic(){
 function bindUi(){
   $('oRules').innerHTML=rulesHtml('o');
   $('shCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('shLink').value);toast('Link copiato.')}catch(e){$('shLink').select()}};
-  $('btnStart').onclick=startAsta;
-  $('btnShuffle').onclick=()=>{if(st.phase==='lobby'&&confirm('Sorteggiare di nuovo l\'ordine di prima chiamata?'))saveOrder(shuffle(cfg.order))};
+  $('btnStart').onclick=ev=>{const miss=cfg.order.filter(t=>!teams[t]||!isOn(t));
+    if(!miss.length)return startAsta();
+    dbl('start','Non tutte le squadre sono collegate ('+miss.map(tn).join(', ')+'). Avviare comunque?',startAsta)(ev)};
+  $('btnShuffle').onclick=dbl('shuf','Sorteggiare di nuovo l\'ordine di prima chiamata?',()=>{if(st.phase==='lobby')saveOrder(shuffle(cfg.order))});
   $('btnImport').onclick=()=>$('impFile').click();
+  $('btnTrim').onclick=ev=>{
+    if(!isAdmin||st.phase!=='lobby')return;
+    const pct=getNum('trimPct',30);if(!(pct>=0&&pct<=300)){toast('La percentuale deve essere tra 0 e 300.',true);return}
+    const plan=L.trimPlan(players,cfg,pct,D.taken);
+    if(!plan.removed.length){trimReport($('trimMsg'),plan);toast('Nessun giocatore da escludere con questi parametri.');return}
+    trimReport($('trimMsg'),plan,' Non ancora applicato.');
+    dbl('trim','Escludere '+plan.removed.length+' giocatori dal listone dell\'asta?',async()=>{
+      try{
+        await db.set(AR()+'/players',L.packPlayers(plan.kept));
+        await db.update(AR()+'/cfg',{nPlayers:plan.kept.length,trim:pct});
+        players=plan.kept;changed();
+        $('trimMsg').textContent='';toast('Listone ridotto: '+plan.kept.length+' giocatori ('+plan.removed.length+' esclusi).');
+      }catch(e){toast('Operazione non riuscita: '+e.message,true)}
+    })(ev);
+  };
   $('impFile').onchange=async()=>{const f=$('impFile').files[0];$('impFile').value='';if(f)await importSituation(f)};
   $('btnExport0').onclick=exportCsv;$('bExport').onclick=exportCsv;
-  $('btnDel').onclick=deleteAsta;$('bDel').onclick=deleteAsta;
+  const delMsg=()=>"Eliminare definitivamente l'asta? Vengono cancellati configurazione, listone, rose e storico.";
+  $('btnDel').onclick=dbl('del',delMsg(),deleteAsta);$('bDel').onclick=dbl('del',delMsg(),deleteAsta);
   $('bLink').onclick=copyLink;
-  $('bPause').onclick=togglePause;$('bPass').onclick=passTurn;$('bEnd').onclick=endAsta;
+  $('bPause').onclick=togglePause;
+  $('bPass').onclick=ev=>dbl('pass','Passare il turno a '+tn(st.cur)+'? Potrà chiamare nel giro successivo.',passTurn)(ev);
+  $('bEnd').onclick=dbl('end',"Terminare l'asta? Le rose restano come sono.",endAsta);
   $('bOpt').onclick=openOptions;$('oSave').onclick=saveOptions;$('oCancel').onclick=()=>$('dlgOpt').close();
   $('bHist').onclick=e=>{e.stopPropagation();document.body.classList.toggle('hist-open')};
   $('histClose').onclick=closeHist;
