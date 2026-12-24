@@ -115,7 +115,7 @@ function render(){
     else{s.textContent='—';s.style.opacity='.5'}
     li.append(b,s);l.appendChild(li);
   }
-  $('asta').hidden=!(org&&fin);$('asta').href='asta.html#/'+curId;
+  $('asta').hidden=!(org&&fin);$('asta').href='asta.html#/nuova/'+curId;
   $('draw').disabled=busy||fin;$('auto').disabled=busy||fin;$('reset').disabled=busy;$('del').disabled=busy;$('copy').disabled=!fin;
   $('minus').disabled=busy||started()||S.n<=MIN;$('plus').disabled=busy||started()||S.n>=MAX;
   $('draw').textContent=fin?'Sorteggio completo':(started()?'Estrai prossima posizione':'Estrai posizione');

@@ -1,6 +1,7 @@
 /* Logica pura dell'asta: nessun DOM, nessun Firebase. Testabile in Node. */
 export const ROLES=['P','D','C','A'];
-export const RNAME={P:'Portieri',D:'Difensori',C:'Centrocampisti',A:'Attaccanti'};
+export const RNAME={P:'Portieri',D:'Difensori',C:'Centrocampisti',A:'Attaccanti',M:'Giocatori di movimento'};
+export const PNAME={P:'portieri',D:'difensori',C:'centrocampisti',A:'attaccanti',M:'giocatori di movimento'};
 export const arr=x=>x==null?[]:Array.isArray(x)?x.slice():Object.values(x);
 const norm=s=>String(s==null?'':s).trim().toLowerCase().replace(/[\s_.\-]+/g,'');
 const num=x=>{const v=Number(String(x).replace(',','.'));return Number.isFinite(v)?v:NaN};
@@ -55,7 +56,7 @@ export const fvmOf=(p,mode)=>mode==='mantra'?p.fm:p.f;
 /* ---------- Normalizzazione dati letti da Firebase (array/oggetti vuoti spariscono) ---------- */
 export function normCfg(c){
   const q=c.quota||{};
-  return{...c,names:arr(c.names).map(String),order:arr(c.order).map(Number),quota:{P:+q.P||0,D:+q.D||0,C:+q.C||0,A:+q.A||0}};
+  return{...c,lockOrder:!!c.lockOrder,names:arr(c.names).map(String),order:arr(c.order).map(Number),quota:{P:+q.P||0,D:+q.D||0,C:+q.C||0,A:+q.A||0}};
 }
 export function normState(s){
   const st={v:0,phase:'lobby',round:0,order:[],done:[],tn:0,cur:-1,deadline:0,remain:0,pack:null,sq:0,...(s||{})};
@@ -88,7 +89,9 @@ export function isFull(cfg,roster){
 export const metMin=(cfg,roster)=>cfg.mode==='mantra'?roster.length>=cfg.minTot:isFull(cfg,roster);
 export const wanted=cfg=>cfg.mode==='mantra'?cfg.maxTot:ROLES.reduce((s,r)=>s+cfg.quota[r],0);
 export const teamValue=(cfg,roster)=>roster.reduce((s,p)=>s+fvmOf(p,cfg.mode),0);
+// lockOrder (aste di riparazione): l'ordine iniziale non viene mai ricalcolato
 export function calcOrder(cfg,rosters,prev){
+  if(cfg.lockOrder&&cfg.order&&cfg.order.length===prev.length)return cfg.order.slice();
   const pos=new Map(prev.map((t,i)=>[t,i]));
   return prev.slice().sort((a,b)=>teamValue(cfg,rosters[a])-teamValue(cfg,rosters[b])||pos.get(a)-pos.get(b));
 }
@@ -144,8 +147,15 @@ function buildUnits(cfg,pool){
   }
   return units;
 }
+// Insieme da cui si estrae il pacchetto. Classic: un ruolo. Mantra: portieri ('P') oppure giocatori di movimento ('M'), mai mischiati.
+export function poolFor(cfg,free,role){
+  if(cfg.mode==='classic')return free.filter(p=>p.r===role);
+  if(role==='P')return free.filter(p=>p.r==='P');
+  if(role==='M')return free.filter(p=>p.r!=='P');
+  return free.slice();
+}
 export function makePack(cfg,free,size,role,rnd){
-  const pool=cfg.mode==='classic'?free.filter(p=>p.r===role):free.slice();
+  const pool=poolFor(cfg,free,role);
   const units=buildUnits(cfg,pool);
   size=Math.min(size,units.length);
   let chosen=[];
@@ -166,16 +176,17 @@ export function makePack(cfg,free,size,role,rnd){
   }
   return chosen.sort((a,b)=>b.v-a.v).map(u=>u.ids);
 }
-// ruoli selezionabili per un pacchetto Classic: almeno una squadra ne ha ancora bisogno e ci sono liberi
+// tipi di pacchetto selezionabili: almeno una squadra può ancora sceglierne uno e ci sono giocatori liberi
+// Classic: un ruolo. Mantra: 'P' (portieri) e 'M' (movimento).
 export function packRoles(cfg,D){
-  if(cfg.mode==='mantra')return[''].filter(()=>buildUnits(cfg,D.free).some(u=>D.rosters.some(ro=>fits(cfg,ro,u.pl))));
-  return ROLES.filter(r=>buildUnits(cfg,D.free.filter(p=>p.r===r)).some(u=>D.rosters.some(ro=>fits(cfg,ro,u.pl))));
+  const rs=cfg.mode==='mantra'?['P','M']:ROLES;
+  return rs.filter(r=>buildUnits(cfg,poolFor(cfg,D.free,r)).some(u=>D.rosters.some(ro=>fits(cfg,ro,u.pl))));
 }
 // Restituisce il nuovo stato, oppure null se nessuna squadra potrebbe scegliere dal pacchetto
 export function extractPack(cfg,st,D,now,role,rnd){
   const items=makePack(cfg,D.free,cfg.packSize,role,rnd);
   if(!items.length)return null;
-  const next={...st,v:st.v+1,pack:{items,role:cfg.mode==='classic'?role:'',no:(st.packNo||0)+1},packNo:(st.packNo||0)+1,done:[],tn:0,cur:-1};
+  const next={...st,v:st.v+1,pack:{items,role:role||'',no:(st.packNo||0)+1},packNo:(st.packNo||0)+1,done:[],tn:0,cur:-1};
   const out=settle(cfg,next,D,now);
   return out.pack?out:null;
 }

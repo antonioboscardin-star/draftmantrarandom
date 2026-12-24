@@ -1,0 +1,14 @@
+Logo delle squadre
+Copia qui le tue cartelle dei loghi, cosi':
+  logos/serie-a/ac-milan.png
+  logos/premier-league/arsenal.png
+  logos/bundesliga/bayern-monaco.png
+  logos/laliga/real-madrid.png
+  logos/ligue-1/psg.png
+
+L'asta collega da sola i nomi del listone ai tuoi nomi file
+(per esempio Milan -> ac-milan, Fiorentina -> acf-fiorentina, Roma -> as-roma, Como -> como-1907,
+Lipsia -> rb-leipzig, Barcellona -> barcelona, Betis -> real-betis, Olympique Marsiglia -> marseille,
+Paris Saint-Germain -> psg, Newcastle -> newcastle-united, Tottenham -> tottenham-hotspur).
+Per Hoffenheim prova sia hoffenheim.png sia hoffenheimer.png.
+Se il file non c'e', mostra la sigla colorata della squadra.

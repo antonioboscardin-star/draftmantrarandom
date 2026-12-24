@@ -13,42 +13,81 @@
 <header class="top">
   <div class="brand"><span class="logo" aria-hidden="true">⚽</span><span class="bt">FANTA<b>HUB</b></span><span class="tag">ASTA</span></div>
   <nav>
-    <span class="pill" id="meBox" hidden><span id="meTeam"></span><button class="mini" id="sessBtn" title="Copia l'ID sessione"><span class="lbl">Sessione </span><b id="sessId"></b></button><button class="mini" id="logout">Esci</button></span>
-    <a class="nav" id="backLink" href="index.html">← Sorteggio</a>
+    <a class="nav" id="drawLink" href="index.html" hidden>Sorteggio</a>
+    <a class="nav" id="backLink" href="#/">← Le mie aste</a>
+    <span class="pill" id="userBox" hidden><span class="av" id="uAv"></span><span class="un" id="uName"></span><span class="tm" id="meTeam" hidden></span><button class="mini" id="logout" title="Esci dall'account Google">Esci</button></span>
   </nav>
 </header>
 
 <main class="wrap">
-<h1 id="aName">Asta</h1>
-<p class="sub" id="aSub"></p>
+<div class="titlebar" id="titlebar">
+  <div class="tt"><h1 id="aName">Asta</h1><p class="sub" id="aSub"></p></div>
+  <div class="tools" id="tools">
+    <button class="ib" id="bLink" data-ico="link" title="Copia il link di accesso all'asta" aria-label="Copia il link di accesso all'asta"></button>
+    <button class="ib adm" id="bPause" data-ico="pause" title="Pausa" aria-label="Pausa"></button>
+    <button class="ib adm" id="bPass" data-ico="skip" title="Passa turno" aria-label="Passa turno"></button>
+    <button class="ib adm" id="bOpt" data-ico="sliders" title="Opzioni (disponibili in pausa)" aria-label="Opzioni" hidden></button>
+    <button class="ib" id="bHist" data-ico="clock" title="Storico acquisti" aria-label="Storico acquisti"></button>
+    <button class="ib adm" id="bExport" data-ico="download" title="Esporta riepilogo CSV" aria-label="Esporta riepilogo CSV"></button>
+    <button class="ib adm danger" id="bEnd" data-ico="stop" title="Termina asta" aria-label="Termina asta"></button>
+    <button class="ib adm danger" id="bDel" data-ico="trash" title="Elimina asta" aria-label="Elimina asta"></button>
+  </div>
+</div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<!-- Rientro con ID sessione o scelta di una squadra libera (sala d'attesa e asta in corso) -->
-<div class="panel" id="lbJoin" hidden>
-  <h2>Hai già una sessione?</h2>
-  <div class="share"><input id="sidIn" placeholder="ID sessione" maxlength="12" autocomplete="off" aria-label="ID sessione"><button class="btn" id="sidBtn">Rientra</button></div>
-  <div id="jpTeams" hidden><p class="hint">Oppure, se l'admin ha liberato una squadra, scegline una:</p><div class="actions" id="jpList"></div></div>
-</div>
 <!-- Messaggi / caricamento -->
-<section class="view" id="vMsg"><div class="panel"><p id="msgText">Caricamento…</p></div></section>
+<section class="view" id="vMsg"><div class="panel"><p id="msgText">Caricamento…</p><a class="btn" id="msgBack" href="#/" hidden>Le mie aste</a></div></section>
 
-<!-- Recupero listone mancante (solo admin) -->
-<section class="view" id="vFix"><div class="panel">
-  <h2>Listone mancante</h2><p class="hint">L'asta esiste ma il listone non è stato salvato. Ricaricalo per continuare.</p>
-  <input type="file" id="fixFile" accept=".xlsx,.xls,.csv"><p class="hint" id="fixInfo"></p>
-  <button class="btn go" id="fixBtn" disabled>Salva listone</button></div></section>
+<!-- Accesso -->
+<section class="view" id="vLogin"><div class="panel login">
+  <h2>Accedi per usare le aste</h2>
+  <p class="hint">Per creare un'asta o partecipare serve l'accesso con Google: così ritrovi le tue aste e la tua squadra da qualsiasi dispositivo. Il sorteggio resta libero, senza accesso.</p>
+  <button class="btn go big" id="btnLogin" type="button"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M21.35 11.1H12v2.98h5.35c-.23 1.4-1.6 4.1-5.35 4.1a5.9 5.9 0 0 1 0-11.8c1.9 0 3.17.8 3.9 1.5l2.65-2.55A9.5 9.5 0 0 0 12 2.5a9.5 9.5 0 1 0 0 19c5.48 0 9.1-3.85 9.1-9.27 0-.62-.07-1.1-.15-1.13z"/></svg> Accedi con Google</button>
+  <p class="msg err" id="loginErr"></p>
+  <p class="hint warn" id="loginWarn" hidden>Stai usando il browser interno di un'app (WhatsApp, Telegram, Instagram…): Google blocca l'accesso da qui. Apri questo link in Chrome o Safari.</p>
+</div></section>
+
+<!-- Le mie aste -->
+<section class="view" id="vHome">
+  <div class="panel">
+    <h2>Le mie aste</h2>
+    <div id="myList" class="mylist"></div>
+  </div>
+  <div class="panel">
+    <h2>Nuova asta o ingresso</h2>
+    <div class="actions"><a class="btn go" id="btnNew" href="#/nuova">+ Crea asta</a></div>
+    <p class="hint">Per entrare in un'asta di un altro admin apri il suo link, oppure incolla qui il link o il codice:</p>
+    <div class="share"><input id="joinCode" placeholder="Link o codice asta" autocomplete="off" aria-label="Link o codice asta"><button class="btn" id="joinBtn" type="button">Entra</button></div>
+    <p class="hint">Hai un sorteggio completato? Dal sorteggio usa <b>AVVIA ASTA</b>: nome, squadre e ordine di chiamata vengono precompilati.</p>
+  </div>
+  <div class="panel" id="superBox" hidden>
+    <h2>Amministrazione</h2>
+    <p class="hint">Sei un amministratore del sito: puoi aggiornare i listoni predefiniti di Serie A ed Euroleghe.</p>
+    <div class="actions"><a class="btn" href="#/admin">Listoni predefiniti</a></div>
+  </div>
+</section>
+
+<!-- Amministrazione listoni -->
+<section class="view" id="vAdmin">
+  <div class="panel"><h2>Listoni predefiniti</h2>
+    <p class="hint">Sono i listoni proposti quando si crea un'asta. Carica un file aggiornato (Excel o CSV, stesse colonne del listone) per sostituire quello attuale: le aste già create non cambiano.</p>
+  </div>
+  <div id="lgBoxes"></div>
+</section>
 
 <!-- Configurazione -->
 <section class="view" id="vCfg">
   <form id="cfgForm" data-mode="classic" data-kind="draft" onsubmit="return false">
   <div class="panel">
-    <h2>Sorteggio di partenza</h2>
+    <h2 id="cfgTitle">Nuova asta</h2>
     <div class="grid2">
-      <label>Nome asta<input id="cName" readonly></label>
-      <label>Numero squadre<input id="cN" readonly></label>
+      <label>Nome asta<input id="cName" maxlength="40" placeholder="Es. Lega Amici 2027" autocomplete="off"></label>
+      <label>Numero squadre<input id="cN" type="number" min="2" max="20" value="8"></label>
     </div>
-    <p class="hint">Ordine di prima chiamata</p>
-    <ol class="chips" id="cOrder"></ol>
+    <p class="hint" id="cNamesH">Nomi delle squadre</p>
+    <div class="teams" id="cNames"></div>
+    <div id="cOrderBox"><p class="hint" id="cOrderH">Ordine di prima chiamata: usa le frecce per cambiarlo</p><ol class="chips ordlist" id="cOrder"></ol>
+      <div class="actions"><button class="btn sm" id="cShuffle" type="button">Sorteggia di nuovo</button></div></div>
   </div>
   <div class="panel">
     <h2>Regole</h2>
@@ -57,40 +96,17 @@
       <label>Tipo asta<select id="cKind"><option value="draft">Draft</option><option value="pack">PackDraft</option></select></label>
       <label>Campionato<select id="cLeague"><option value="seriea">Serie A</option><option value="euro">Euroleghe</option></select></label>
     </div>
-    <div class="grid3 only-draft">
-      <label>Tempo di chiamata (secondi)<input id="cCall" type="number" min="5" max="600" value="30"></label>
-      <label>Salta turno<select id="cSkip"><option value="0">No</option><option value="1">Sì</option></select></label>
-      <p class="hint">Se il tempo scade e "Salta turno" è Sì, viene assegnato un giocatore a caso e si passa al successivo. Se è No non succede nulla.</p>
-    </div>
-    <div class="grid3 only-pack">
-      <label>Tempo primo giro (s)<input id="cFirst" type="number" min="5" max="600" value="25"></label>
-      <label>Tempo giri successivi (s)<input id="cNext" type="number" min="5" max="600" value="15"></label>
-      <label>Giocatori per pacchetto<input id="cSize" type="number" min="6" max="60"></label>
-      <p class="hint only-pack">Alla scadenza viene assegnato il giocatore con FVM più alto del pacchetto. Minimo: numero di partecipanti.</p>
-    </div>
-    <div class="only-classic">
-      <p class="hint">Giocatori da acquistare per ruolo</p>
-      <div class="grid4">
-        <label>P<input id="qP" type="number" min="0" max="10" value="3"></label>
-        <label>D<input id="qD" type="number" min="0" max="20" value="8"></label>
-        <label>C<input id="qC" type="number" min="0" max="20" value="8"></label>
-        <label>A<input id="qA" type="number" min="0" max="20" value="6"></label>
-      </div>
-    </div>
-    <div class="only-mantra">
-      <p class="hint">Giocatori in rosa (minimo – massimo)</p>
-      <div class="grid3"><label>Minimo<input id="mMin" type="number" min="1" max="60" value="28"></label>
-        <label>Massimo<input id="mMax" type="number" min="1" max="60" value="32"></label></div>
-    </div>
+    <div id="cRules"></div>
   </div>
   <div class="panel">
     <h2>Listone</h2>
-    <p class="hint">File Excel (.xlsx) o CSV con colonne Id, R, RM, Nome, Squadra, FVM, FVM M. Per le Euroleghe anche Nazione.
+    <div class="info" id="cDefInfo"></div>
+    <p class="hint">Vuoi usarne uno diverso solo per questa asta? Carica un file Excel (.xlsx) o CSV con colonne Id, R, RM, Nome, Squadra, FVM, FVM M (per le Euroleghe anche Nazione).
       Facoltativa: colonna <b>Coppia</b> (stesso codice per i due portieri di un blocco porta, usata solo nel PackDraft).</p>
     <input type="file" id="cFile" accept=".xlsx,.xls,.csv">
     <div id="cFileInfo" class="info"></div>
   </div>
-  <div class="panel"><div class="actions"><button class="btn go" id="cCreate" type="button">Crea asta</button></div><p class="msg" id="cMsg"></p></div>
+  <div class="panel"><div class="actions"><button class="btn go" id="cCreate" type="button">Crea asta</button><a class="btn" href="#/">Annulla</a></div><p class="msg" id="cMsg"></p></div>
   </form>
 </section>
 
@@ -99,7 +115,7 @@
   <div class="panel adm" id="shareBox">
     <h2>Invita i partecipanti</h2>
     <div class="share"><input id="shLink" readonly aria-label="Link da condividere"><button class="btn go" id="shCopy">Copia link</button></div>
-    <p class="hint">Codice asta: <b id="shCode"></b> — chi apre il link sceglie la propria squadra.</p>
+    <p class="hint">Codice asta: <b id="shCode"></b> — chi apre il link accede con Google e sceglie la propria squadra.</p>
   </div>
   <div class="panel">
     <h2>Squadre collegate <span class="chip" id="lbCount"></span></h2>
@@ -110,6 +126,7 @@
     <p class="hint" id="lbSummary"></p>
     <div class="actions">
       <button class="btn go" id="btnStart">Avvia asta</button>
+      <button class="btn" id="btnShuffle">Sorteggia ordine</button>
       <button class="btn" id="btnImport">Carica situazione (CSV)</button>
       <button class="btn" id="btnExport0">Esporta CSV</button>
       <button class="btn red" id="btnDel">Elimina asta</button>
@@ -121,37 +138,37 @@
 
 <!-- Asta in corso -->
 <section class="view" id="vRun" data-tab="call">
-  <div class="panel status" id="status">
-    <div class="st-top">
-      <div><div class="k" id="stPhase"></div><div class="who" id="stWho"></div></div>
-      <div class="clock" id="clock" aria-live="off">--</div>
-    </div>
-    <div class="tbar" aria-hidden="true"><i id="tbar"></i></div>
-    <ol class="order" id="orderRow"></ol>
-    <div class="actions adm" id="admBar">
-      <button class="btn" id="bPause">Pausa</button>
-      <button class="btn" id="bPass">Passa turno</button>
-      <button class="btn red" id="bEnd">Termina asta</button>
-      <button class="btn" id="bExport">Esporta CSV</button>
-      <button class="btn red" id="bDel">Elimina asta</button>
-    </div>
-  </div>
-
-  <div class="board">
-    <section class="panel tabp" id="pCall" aria-labelledby="hCall">
-      <h2 id="hCall">Chiamata</h2>
-      <div id="callInfo" class="callinfo"></div>
-      <div id="packCtl" class="actions adm"></div>
-      <div id="drawArea">
-        <div class="searchbar"><input id="q" type="search" placeholder="Cerca giocatore o squadra…" autocomplete="off" aria-label="Cerca giocatore">
-          <div class="filters" id="roleF" role="group" aria-label="Filtra per ruolo"></div></div>
-        <div class="plist" id="plist"></div>
+  <div class="runlayout">
+    <aside class="side">
+      <div class="panel status" id="status">
+        <div class="k" id="stPhase"></div>
+        <div class="who" id="stWho"></div>
+        <div class="clock" id="clock" aria-live="off">--</div>
+        <div class="tbar" aria-hidden="true"><i id="tbar"></i></div>
+        <h3 class="ordh">Ordine di chiamata</h3>
+        <ol class="order" id="orderRow"></ol>
+        <button class="more" id="ordMore" type="button" aria-expanded="false"><span id="ordMoreT">Mostra tutte</span><i class="chev" aria-hidden="true"></i></button>
       </div>
-      <div id="packArea" class="packgrid"></div>
-    </section>
-    <div class="side">
+    </aside>
+    <div class="main">
+      <div class="panel" id="lbJoin" hidden>
+        <h2>Scegli la tua squadra</h2>
+        <p class="hint">Non hai ancora una squadra in quest'asta. Se l'admin ne ha liberata una, puoi prenderla:</p>
+        <div class="actions" id="jpList"></div>
+      </div>
+      <section class="panel tabp" id="pCall" aria-labelledby="hCall">
+        <h2 id="hCall">Chiamata</h2>
+        <div id="callInfo" class="callinfo"></div>
+        <div id="packCtl" class="actions adm"></div>
+        <div id="drawArea">
+          <div class="searchbar"><input id="q" type="search" placeholder="Cerca giocatore o squadra…" autocomplete="off" aria-label="Cerca giocatore">
+            <div class="filters" id="roleF" role="group" aria-label="Filtra per ruolo"></div></div>
+          <div class="plist" id="plist"></div>
+        </div>
+        <div id="packArea" class="packgrid"></div>
+      </section>
       <section class="panel tabp" id="pRose" aria-labelledby="hRose"><h2 id="hRose">Rose</h2><div id="roseList" class="roses"></div></section>
-      <section class="panel tabp" id="pHist" aria-labelledby="hHist"><h2 id="hHist">Storico acquisti</h2><div id="histList" class="hist"></div></section>
+      <section class="panel tabp" id="pHist" aria-labelledby="hHist"><button class="xclose" id="histClose" aria-label="Chiudi">✕</button><h2 id="hHist">Storico acquisti</h2><div id="histList" class="hist"></div></section>
     </div>
   </div>
   <nav class="tabbar" aria-label="Sezioni">
@@ -162,6 +179,18 @@
   </nav>
 </section>
 </main>
+
+<!-- Opzioni (admin, solo in pausa) -->
+<dialog id="dlgOpt" data-mode="classic" data-kind="draft">
+  <form onsubmit="return false">
+    <h2>Opzioni asta</h2>
+    <p class="hint">Le modifiche valgono da subito. Modalità, tipo di asta e campionato non si possono cambiare.</p>
+    <div id="oRules"></div>
+    <p class="msg err" id="oMsg"></p>
+    <div class="actions"><button class="btn go" id="oSave" type="button">Salva</button><button class="btn" id="oCancel" type="button">Annulla</button></div>
+  </form>
+</dialog>
+
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script type="module" src="asta.js"></script>
 </body>
