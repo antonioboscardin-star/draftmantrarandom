@@ -57,7 +57,8 @@ export const fvmOf=(p,mode)=>mode==='mantra'?p.fm:p.f;
 /* ---------- Normalizzazione dati letti da Firebase (array/oggetti vuoti spariscono) ---------- */
 export function normCfg(c){
   const q=c.quota||{};
-  return{...c,lockOrder:!!c.lockOrder,gk:c.gk==null?3:+c.gk||0,names:arr(c.names).map(String),order:arr(c.order).map(Number),quota:{P:+q.P||0,D:+q.D||0,C:+q.C||0,A:+q.A||0}};
+  const tmo=['none','assign','pass'].includes(c.tmo)?c.tmo:(c.skip?'assign':'none');
+  return{...c,tmo,skip:tmo==='assign',lockOrder:!!c.lockOrder,gk:c.gk==null?3:+c.gk||0,names:arr(c.names).map(String),order:arr(c.order).map(Number),quota:{P:+q.P||0,D:+q.D||0,C:+q.C||0,A:+q.A||0}};
 }
 export function normState(s){
   const st={v:0,phase:'lobby',round:0,order:[],done:[],tn:0,cur:-1,deadline:0,remain:0,pack:null,sq:0,...(s||{})};

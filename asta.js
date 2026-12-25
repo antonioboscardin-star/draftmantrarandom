@@ -276,8 +276,8 @@ function showListoneInfo(box,res,league){
 const rulesHtml=p=>`
 <div class="grid3 only-draft">
   <label>Tempo di chiamata (secondi)<input id="${p}Call" type="number" min="5" max="600" value="30"></label>
-  <label>Salta turno<select id="${p}Skip"><option value="0">No</option><option value="1">Sì</option></select></label>
-  <p class="hint">Se il tempo scade e "Salta turno" è Sì, viene assegnato un giocatore a caso e si passa al successivo. Se è No non succede nulla.</p>
+  <label>Allo scadere del tempo<select id="${p}Tmo"><option value="none">Nessuna azione (si attende)</option><option value="assign">Assegna un giocatore a caso</option><option value="pass">Salta il turno</option></select></label>
+  <p class="hint">«Assegna»: viene scelto a caso uno dei primi 20 giocatori liberi per FVM e si passa al successivo. «Salta il turno»: nessun giocatore assegnato, tocca alla squadra successiva e la squadra potrà chiamare nel giro dopo.</p>
 </div>
 <div class="grid3 only-pack">
   <label>Tempo primo giro (s)<input id="${p}First" type="number" min="5" max="600" value="25"></label>
@@ -306,11 +306,11 @@ const rulesHtml=p=>`
   <p class="hint">I portieri servono solo per i tagli automatici del listone (portieri a parte, il resto è "movimento").</p>
 </div>`;
 function readRules(p){
-  return{callSecs:getNum(p+'Call',30),skip:$(p+'Skip').value==='1',packFirst:getNum(p+'First',25),packNext:getNum(p+'Next',15),packSize:getNum(p+'Size',8),
+  return{callSecs:getNum(p+'Call',30),tmo:$(p+'Tmo').value,skip:$(p+'Tmo').value==='assign',packFirst:getNum(p+'First',25),packNext:getNum(p+'Next',15),packSize:getNum(p+'Size',8),
     quota:{P:getNum(p+'qP',3),D:getNum(p+'qD',8),C:getNum(p+'qC',8),A:getNum(p+'qA',6)},minTot:getNum(p+'Min',28),maxTot:getNum(p+'Max',32),gk:getNum(p+'Gk',3),lockOrder:$(p+'Lock').value==='1'};
 }
 function fillRules(p,c){
-  $(p+'Call').value=c.callSecs;$(p+'Skip').value=c.skip?'1':'0';$(p+'First').value=c.packFirst;$(p+'Next').value=c.packNext;$(p+'Size').value=c.packSize;
+  $(p+'Call').value=c.callSecs;$(p+'Tmo').value=c.tmo||(c.skip?'assign':'none');$(p+'First').value=c.packFirst;$(p+'Next').value=c.packNext;$(p+'Size').value=c.packSize;
   L.ROLES.forEach(r=>$(p+'q'+r).value=c.quota[r]);$(p+'Min').value=c.minTot;$(p+'Max').value=c.maxTot;$(p+'Gk').value=c.gk==null?3:c.gk;$(p+'Lock').value=c.lockOrder?'1':'0';
 }
 // Controlla coerenza delle regole con il listone (e, a asta avviata, con le rose già formate)
@@ -453,7 +453,8 @@ async function setupCfg(drawId){
 async function enter(){
   isAdmin=cfg.owner===db.uid;document.body.classList.toggle('admin',isAdmin);
   $('aName').textContent=cfg.name;$('aSub').textContent=descr(cfg);document.title=cfg.name+' – Asta FantaHub';
-  if(cfg.draw){$('drawLink').hidden=false;$('drawLink').href='index.html#/guarda/'+cfg.draw}
+  if(cfg.draw)$('drawLink').href='index.html#/guarda/'+cfg.draw;
+  {const lg=$('lgLogo'),src=cfg.league==='euro'?'logo-asta-euro.png':'logo-asta-seriea.png';if(lg.getAttribute('src')!==src)lg.src=src;lg.alt='Asta FantaHub '+(cfg.league==='euro'?'Euroleghe':'Serie A');lg.hidden=false}
   let pl,t0;
   try{[pl,t0]=await Promise.all([db.get(AR()+'/players'),db.get(AR()+'/teams')])}catch(e){msg("Impossibile leggere l'asta: "+e.message,true);return}
   players=L.unpackPlayers(pl);teams=t0||{};
@@ -618,6 +619,9 @@ function roleBadge(p){
   return b;
 }
 const psub=p=>[p.t,p.c].filter(Boolean).join(' · ');
+// bandiera (tondo) del campionato di appartenenza, solo per le Euroleghe
+const FLAG={'Serie A':'it','Liga':'es','Bundesliga':'de','Premier League':'en','Ligue 1':'fr'};
+const flag=c=>FLAG[c]?el('span',{class:'flag fl-'+FLAG[c],title:c,'aria-hidden':'true'}):null;
 const armKey=k=>armed&&armed.k===k&&Date.now()-armed.ts<4000;
 function callBtn(key,ids,enabled,label){
   const on=armKey(key);
@@ -662,9 +666,9 @@ function renderPack(mine){
     const can=mine&&avail&&L.fits(cfg,ro,pl);
     box.append(el('div',{class:'pcard'+(avail?'':' taken')+(it.length>1?' pair':'')},
       it.length>1?el('div',{class:'tg',text:'COPPIA PORTIERI · 2 giocatori in un turno'}):null,
-      pl.map(p=>el('div',{class:'pl'},roleBadge(p),
-        el('div',{},el('div',{class:'n',text:p.n}),el('div',{class:'s tm'},crest(p.t,'md',p.c),el('span',{class:'tn',text:p.t})),
-          p.c?el('div',{class:'s s2',text:p.c}):null),
+      pl.map(p=>el('div',{class:'pl'},roleBadge(p),crest(p.t,'md',p.c),
+        el('div',{},el('div',{class:'n',text:p.n}),el('div',{class:'s tm'},el('span',{class:'tn',text:p.t})),
+          p.c?el('div',{class:'s s2'},flag(p.c),el('span',{text:p.c})):null),
         el('div',{class:'fv'},fvOf(p),el('small',{text:fvName()})))),
       by?el('div',{class:'by',text:'Preso da '+tn(by.t)}):(mine?callBtn('k'+i,it,can,it.length>1?'Scegli la coppia':'Scegli'):null)));
   });
@@ -751,7 +755,11 @@ async function commit(t,ids,auto){
 async function expire(key){
   if(!st||st.phase!=='running'||key!==st.v+'-'+st.cur)return;
   const t=st.cur;
-  if(cfg.kind==='draft'&&!cfg.skip)return;
+  if(cfg.kind==='draft'&&cfg.tmo==='none')return;
+  if(cfg.kind==='draft'&&cfg.tmo==='pass'){
+    await writeState(L.passTurn(cfg,st,players,picks,db.now()));
+    toast(tn(t)+': tempo scaduto, turno saltato.');return;
+  }
   const ids=L.autoPick(cfg,st,D,t,rndf);
   if(!ids){await writeState(L.passTurn(cfg,st,players,picks,db.now()));return}
   await commit(t,ids,cfg.kind==='draft'?1:2);

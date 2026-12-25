@@ -25,8 +25,11 @@ h3{margin:0 0 8px;font-size:17px}
 .panel h2 .chip{vertical-align:middle;margin-left:6px}
 
 /* ---- Titolo + strumenti ---- */
-.titlebar{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}
-.titlebar .tt{min-width:0;flex:1 1 auto}
+.titlebar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:'tt lg tools';column-gap:14px;row-gap:8px;align-items:start;margin-bottom:14px}
+.titlebar .tt{grid-area:tt}.titlebar .tools{grid-area:tools;justify-self:end}
+.lgLogo{grid-area:lg;justify-self:end;height:56px;width:auto;max-width:100%;display:block}
+.lgLogo[hidden]{display:none}
+.titlebar .tt{min-width:0}
 .titlebar .sub{margin:4px 0 0}
 .tools{display:none;flex:none;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:100%}
 [data-v=run] .tools{display:flex}
@@ -152,12 +155,12 @@ dialog h2{margin-bottom:6px}
 /* ---- Pacchetti ---- */
 .packhead{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--muted);font-weight:700}
 .packhead b{color:var(--ink);font-size:18px}
-.packgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.packgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px}
 .pcard{display:flex;flex-direction:column;gap:12px;padding:14px 16px;border:1px solid var(--line2);border-radius:var(--r);background:var(--card2)}
 .pcard.taken{opacity:.45}
 .pcard.pair{border-color:var(--amber)}
-.pcard .pl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center}
-.pcard .n{font-weight:800;font-size:19px;line-height:1.15;overflow-wrap:anywhere}
+.pcard .pl{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:10px;align-items:center}
+.pcard .n{font-weight:800;font-size:17px;line-height:1.15;overflow-wrap:break-word}
 .pcard .s{color:var(--muted);font-size:13px;margin-top:3px}
 .pcard .fv{font-size:28px;min-width:54px}
 .pcard .tg{color:var(--amber);font-size:12px;font-weight:800;letter-spacing:.5px}
@@ -232,8 +235,9 @@ details.rcard summary small{display:block;color:var(--muted);font-weight:600;fon
   .hist{max-height:none}
   .roses{grid-template-columns:1fr}
   .packgrid{grid-template-columns:1fr}
-  .titlebar{flex-wrap:wrap}
-  .titlebar .tools{width:100%;justify-content:flex-start}
+  .titlebar{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'tt lg' 'tools tools'}
+  .titlebar .tools{justify-self:stretch;justify-content:flex-start}
+  .lgLogo{height:40px}
   .ib{width:40px;height:40px}
   /* ordine di chiamata: solo le prime 2 squadre, le altre in un accordion */
   .more{display:flex}
@@ -252,16 +256,16 @@ details.rcard summary small{display:block;color:var(--muted);font-weight:600;fon
 .tcard .ords{display:inline-flex;gap:4px}
 .tcard .ords .ob{width:30px;height:30px}
 
-.rbadge{flex:none;display:inline-grid;place-items:center;width:52px;height:52px;border-radius:50%;font-weight:800;font-size:24px;color:#fff;border:2px solid rgba(255,255,255,.35);box-shadow:0 0 0 2px rgba(0,0,0,.25) inset}
+.rbadge{flex:none;display:inline-grid;place-items:center;width:40px;height:40px;border-radius:50%;font-weight:800;font-size:19px;color:#fff;border:2px solid rgba(255,255,255,.35);box-shadow:0 0 0 2px rgba(0,0,0,.25) inset}
 .rbadge.P{background:var(--rP);color:#2a2000}.rbadge.D{background:var(--rD)}.rbadge.C{background:var(--rC)}.rbadge.A{background:var(--rA)}
-.crest.md{--s:30px}
+.crest.md{--s:40px}
 .s.tm{display:flex;align-items:center;gap:7px;margin-top:5px}
 .s.tm .tn{min-width:0;overflow-wrap:anywhere}
 .pcard .s2{margin-top:3px;font-weight:600}
 
 .rbadge i{font-style:normal;line-height:1}
 .rbadge.m{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;overflow:hidden}
-.rbadge.m1{font-size:20px}.rbadge.m2{font-size:15px}.rbadge.m3{font-size:12px}
+.rbadge.m1{font-size:16px}.rbadge.m2{font-size:12px}.rbadge.m3{font-size:9.5px}
 
 /* conferma con doppio click */
 .btn.armed,.ib.armed{background:var(--danger,#f0524f)!important;border-color:var(--danger,#f0524f)!important;color:#fff!important;animation:armp .8s ease-in-out infinite alternate}
@@ -290,3 +294,19 @@ span.inl.trimlb input{width:76px}
 
 .lft{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
 .lft .nav{font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;font-family:inherit}
+
+img.logo{width:34px;height:34px;display:block;flex:none;padding:0;border:0;background:none;border-radius:8px;object-fit:cover}
+.brand{gap:8px}.bt{font-size:18px}
+.lft{flex-wrap:nowrap;gap:8px;flex:none}
+.lft .tag{font-size:10px;padding:2px 7px;letter-spacing:.8px;margin-left:0;white-space:nowrap}
+.lft .nav{font-size:11px;padding:6px 10px;white-space:nowrap;border-radius:8px}
+@media (max-width:560px){img.logo{width:30px;height:30px}.brand{gap:6px}.bt{font-size:15px}.lft{gap:6px}.lft .tag{font-size:9px;padding:2px 6px}.lft .nav{font-size:10px;padding:5px 8px}}
+
+/* bandiera del campionato (Euroleghe) */
+.s.s2{display:flex;align-items:center;gap:6px}
+.flag{flex:none;display:inline-block;width:18px;height:18px;border-radius:50%;border:1px solid rgba(255,255,255,.4);box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+.fl-it{background:linear-gradient(90deg,#009246 33.3%,#fff 33.3% 66.6%,#ce2b37 66.6%)}
+.fl-fr{background:linear-gradient(90deg,#0055a4 33.3%,#fff 33.3% 66.6%,#ef4135 66.6%)}
+.fl-es{background:linear-gradient(180deg,#aa151b 25%,#f1bf00 25% 75%,#aa151b 75%)}
+.fl-de{background:linear-gradient(180deg,#000 33.3%,#dd0000 33.3% 66.6%,#ffce00 66.6%)}
+.fl-en{background:linear-gradient(90deg,transparent 42%,#ce1124 42% 58%,transparent 58%),linear-gradient(180deg,transparent 42%,#ce1124 42% 58%,transparent 58%),#fff}
