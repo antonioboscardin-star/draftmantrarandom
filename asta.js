@@ -44,6 +44,7 @@ const ICONS={
   stop:'<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
   sliders:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  close:'<path d="M6 6l12 12M18 6L6 18"/>',
   download:'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
   trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>'
 };
@@ -695,6 +696,7 @@ function cntRows(map,max,withFlag){
   return el('div',{class:'cnt'},rows.map(([k,v])=>el('div',{class:'cr'},withFlag&&v.c?flag(v.c):null,el('span',{class:'cn',text:k}),
     el('span',{class:'bar'},el('i',{style:'width:'+Math.round(100*v.n/Math.max(1,max))+'%'})),el('b',{text:v.n}))));
 }
+const openLg=new Set();
 function renderMine(){
   const sel=$('mtSel');
   if(sel.options.length!==cfg.n){
@@ -727,18 +729,33 @@ function renderMine(){
     byTeam.set(p.t,{n:(byTeam.get(p.t)?.n||0)+1,c:cfg.league==='euro'?p.c:''});
     if(cfg.league==='euro'&&p.c)byLg.set(p.c,{n:(byLg.get(p.c)?.n||0)+1,c:p.c});
   });
-  const roleBox=el('div',{class:'mbox'},el('h3',{text:'Per ruolo'}));
+  const trow=(lab,n,cls,extra)=>el('div',{class:'tr'+(cls?' '+cls:'')+(n?'':' z')},lab,extra||null,el('b',{text:n||'-'}));
+  const roleBox=el('div',{class:'mbox'},el('h3',{text:mantra?'Giocatori per ruolo Mantra':'Giocatori per ruolo'}));
+  const rt=el('div',{class:'ttab'});
   if(!mantra){
-    const m=new Map();L.ROLES.forEach(r=>m.set(L.RNAME[r]+' ('+c[r]+'/'+cfg.quota[r]+')',{n:c[r]}));
-    roleBox.append(cntRows(m,Math.max(...L.ROLES.map(r=>cfg.quota[r]),1)));
+    L.ROLES.forEach(r=>rt.append(trow(el('span',{class:'tk '+r,text:r}),c[r],'',el('small',{class:'qt',text:'/'+cfg.quota[r]}))));
   }else{
-    const m=new Map();L.ROLES.forEach(r=>m.set(L.RNAME[r],{n:c[r]}));roleBox.append(cntRows(m,Math.max(...L.ROLES.map(r=>c[r]),1)));
-    const mr=new Map();ro.forEach(p=>L.mantraRoles(p).forEach(x=>mr.set(x,{n:(mr.get(x)?.n||0)+1})));
-    roleBox.append(el('div',{class:'lgh',text:'Ruoli Mantra (un multiruolo conta in ogni suo ruolo)'}),cntRows(mr,Math.max(...[...mr.values()].map(v=>v.n),1)));
+    const mr=new Map();ro.forEach(p=>L.mantraRoles(p).forEach(x=>mr.set(x,(mr.get(x)||0)+1)));
+    const ord=['Por','Dd','Ds','Dc','B','E','M','C','W','T','A','Pc'];
+    [...new Set([...ord,...mr.keys()])].forEach(k=>rt.append(trow(el('span',{class:'tk',text:k}),mr.get(k)||0)));
+    rt.append(el('div',{class:'lgh',text:'Un multiruolo conta in ogni suo ruolo.'}));
   }
-  const grid=el('div',{class:'mgrid'},roleBox);
-  if(cfg.league==='euro'&&byLg.size)grid.append(el('div',{class:'mbox'},el('h3',{text:'Per campionato'}),cntRows(new Map([...byLg.entries()].map(([k,v])=>[k,v])),ro.length,true)));
-  grid.append(el('div',{class:'mbox'},el('h3',{text:'Per squadra reale'}),cntRows(byTeam,Math.max(...[...byTeam.values()].map(v=>v.n)),cfg.league==='euro')));
+  roleBox.append(rt);
+  const grid=el('div',{class:'mgrid two'},roleBox);
+  const teamBox=el('div',{class:'mbox'},el('h3',{text:'Giocatori per squadra reale'}));
+  const tt2=el('div',{class:'ttab'});
+  const teamRows=ents=>ents.sort((x,y)=>y[1].n-x[1].n||x[0].localeCompare(y[0])).map(([k,v])=>trow(el('span',{class:'tm'},crest(k,'sm',v.c),el('span',{class:'tmn2',text:k})),v.n));
+  if(cfg.league==='euro'){
+    const lgs=new Map();
+    byTeam.forEach((v,k)=>{const g=v.c||'Altro';if(!lgs.has(g))lgs.set(g,{n:0,t:[]});const o=lgs.get(g);o.n+=v.n;o.t.push([k,v])});
+    [...lgs.entries()].sort((x,y)=>y[1].n-x[1].n||x[0].localeCompare(y[0])).forEach(([g,o])=>{
+      const d=el('details',{class:'lgd'},el('summary',{class:'tr'},el('span',{class:'tm'},flag(g)||'',el('span',{class:'tmn2',text:g}),el('i',{class:'chev',text:'▾'})),el('b',{text:o.n})),el('div',{class:'sub'},teamRows(o.t)));
+      if(openLg.has(g))d.open=true;
+      d.addEventListener('toggle',()=>{d.open?openLg.add(g):openLg.delete(g)});
+      tt2.append(d);
+    });
+  }else teamRows([...byTeam.entries()]).forEach(r=>tt2.append(r));
+  teamBox.append(tt2);grid.append(teamBox);
   box.append(grid);
   // rosa completa
   const rose=el('div',{class:'mbox mrose rb'},el('h3',{text:'Rosa completa'}));
@@ -991,13 +1008,13 @@ async function deleteAsta(){
 }
 function exportHistCsv(){
   const q=s=>{s=String(s==null?'':s);return /[";\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
-  const mant=cfg.mode==='mantra',rows=[['Giocatore','Ruolo','Squadra reale','Orario acquisto','Valore ('+(mant?'FVM M':'FVM')+')','Fantasquadra','Pacchetto','Turno di chiamata'].map(q).join(';')];
+  const mant=cfg.mode==='mantra',rows=[['Giocatore','Ruolo','Squadra reale','Orario acquisto','Valore ('+(mant?'FVM M':'FVM')+')','Fantasquadra','Pacchetto (giro)','Turno di chiamata'].map(q).join(';')];
   const cnt=new Map(),pad=n=>String(n).padStart(2,'0');
   D.list.forEach(k=>{
     const n=k.r?(cnt.set(k.r,(cnt.get(k.r)||0)+1),cnt.get(k.r)):'';
     const d=k.ts?new Date(k.ts):null,ora=d?pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()+' '+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds()):'';
     k.ids.forEach(i=>{const p=D.byId.get(i);
-      rows.push([p?p.n:'#'+i,p?(mant&&p.rm?p.rm:p.r):'',p?p.t:'',ora,p?L.fvmOf(p,cfg.mode):'',tn(k.t),cfg.kind==='pack'&&k.r?k.r:'',n].map(q).join(';'))});
+      rows.push([p?p.n:'#'+i,p?(mant&&p.rm?p.rm:p.r):'',p?p.t:'',ora,p?L.fvmOf(p,cfg.mode):'',tn(k.t),k.r?k.r:'',n].map(q).join(';'))});
   });
   const name=(cfg.name||'asta').replace(/[^\p{L}\p{N} ._-]/gu,'').trim()||'asta';
   const a=el('a',{href:URL.createObjectURL(new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'})),download:'Storico '+name+'.csv'});
