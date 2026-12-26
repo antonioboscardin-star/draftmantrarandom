@@ -119,7 +119,7 @@ async function makeDb(){
 /* ================= Stato ================= */
 let db=null,id='',cfg=null,players=[],st=null,picks={},teams={},online={},replies={},D=null,isSuper=false;
 let me=null,isAdmin=false,leaveP=null,joinedTeam=-1,pendingCall=null,armed=null,raf=false,dead=false,deleting=false,tickT=null;
-let qtxt='',roleF='',showMax=60,packRole='rnd',lastBeep='',lastEnd='',expKey='',callsInit=false,procN={};
+let fq='',fRoleF='',fSort='fvm',fMax=40,mtTeam=null,qtxt='',roleF='',showMax=60,packRole='rnd',lastBeep='',lastEnd='',expKey='',callsInit=false,procN={};
 const roseOpen=new Set();let roseInit=false;
 const AR=()=>'auctions/'+id,UA=()=>'users/'+db.uid+'/aste/';
 const tn=t=>((cfg.names[t]||'')+'').trim()||('Squadra '+(t+1));
@@ -302,16 +302,17 @@ const rulesHtml=p=>`
   <p class="hint">Giocatori in rosa (minimo – massimo)</p>
   <div class="grid3"><label>Minimo<input id="${p}Min" type="number" min="1" max="60" value="28"></label>
     <label>Massimo<input id="${p}Max" type="number" min="1" max="60" value="32"></label>
-    <label>Di cui portieri<input id="${p}Gk" type="number" min="0" max="10" value="3"></label></div>
-  <p class="hint">I portieri servono solo per i tagli automatici del listone (portieri a parte, il resto è "movimento").</p>
+    <label>Portieri minimo<input id="${p}GkMin" type="number" min="0" max="10" value="3"></label>
+    <label>Portieri massimo<input id="${p}GkMax" type="number" min="0" max="20" value="4"></label></div>
+  <p class="hint">Il <b>minimo</b> portieri serve a dimensionare il listone (tagli automatici) e riserva i posti in rosa; il <b>massimo</b> è il blocco: oltre quel numero non si possono più acquistare portieri.</p>
 </div>`;
 function readRules(p){
   return{callSecs:getNum(p+'Call',30),tmo:$(p+'Tmo').value,skip:$(p+'Tmo').value==='assign',packFirst:getNum(p+'First',25),packNext:getNum(p+'Next',15),packSize:getNum(p+'Size',8),
-    quota:{P:getNum(p+'qP',3),D:getNum(p+'qD',8),C:getNum(p+'qC',8),A:getNum(p+'qA',6)},minTot:getNum(p+'Min',28),maxTot:getNum(p+'Max',32),gk:getNum(p+'Gk',3),lockOrder:$(p+'Lock').value==='1'};
+    quota:{P:getNum(p+'qP',3),D:getNum(p+'qD',8),C:getNum(p+'qC',8),A:getNum(p+'qA',6)},minTot:getNum(p+'Min',28),maxTot:getNum(p+'Max',32),gkMin:getNum(p+'GkMin',3),gkMax:getNum(p+'GkMax',4),lockOrder:$(p+'Lock').value==='1'};
 }
 function fillRules(p,c){
   $(p+'Call').value=c.callSecs;$(p+'Tmo').value=c.tmo||(c.skip?'assign':'none');$(p+'First').value=c.packFirst;$(p+'Next').value=c.packNext;$(p+'Size').value=c.packSize;
-  L.ROLES.forEach(r=>$(p+'q'+r).value=c.quota[r]);$(p+'Min').value=c.minTot;$(p+'Max').value=c.maxTot;$(p+'Gk').value=c.gk==null?3:c.gk;$(p+'Lock').value=c.lockOrder?'1':'0';
+  L.ROLES.forEach(r=>$(p+'q'+r).value=c.quota[r]);$(p+'Min').value=c.minTot;$(p+'Max').value=c.maxTot;$(p+'GkMin').value=c.gkMin==null?3:c.gkMin;$(p+'GkMax').value=c.gkMax==null||c.gkMax>=c.maxTot?Math.max(c.gkMin||0,4):c.gkMax;$(p+'Lock').value=c.lockOrder?'1':'0';
 }
 // Controlla coerenza delle regole con il listone (e, a asta avviata, con le rose già formate)
 function checkRules(c,pl,ro){
@@ -327,6 +328,8 @@ function checkRules(c,pl,ro){
     }
   }else{
     if(!(c.minTot>=1)||c.maxTot<c.minTot)return 'Controlla minimo e massimo giocatori in rosa.';
+    if(!(c.gkMin>=0)||c.gkMax<c.gkMin||c.gkMin>c.maxTot)return 'Controlla minimo e massimo portieri (il massimo non può essere sotto il minimo).';
+    if(ro){const mg=Math.max(0,...ro.map(x=>x.filter(p=>p.r==='P').length));if(c.gkMax<mg)return 'Una squadra ha già '+mg+' portieri: il massimo non può scendere sotto.'}
     if(c.maxTot*n>pl.length)return 'Il listone ha '+pl.length+' giocatori: per '+n+' rose da '+c.maxTot+' ne servono '+c.maxTot*n+'.';
     if(ro){const mx=Math.max(0,...ro.map(x=>x.length));if(c.maxTot<mx)return 'Una squadra ha già '+mx+' giocatori: il massimo non può scendere sotto.'}
   }
@@ -553,7 +556,7 @@ function renderLobby(){
   $('lbSummary').textContent=descr(cfg)+' · listone '+players.length+' giocatori'+(hasPicks?' · situazione caricata: '+D.list.length+' acquisti':'')+
     (me?'':' · scegli anche tu la tua squadra');
 }
-function renderRun(){renderStatus();renderCall();renderRose();renderHist();updateClock()}
+function renderRun(){renderStatus();renderCall();renderRose();renderMine();renderFree();renderHist();updateClock()}
 function renderStatus(){
   const run=st.phase==='running',paused=st.phase==='paused',mine=!!(me&&run&&st.cur===me.team);
   $('status').classList.toggle('mine',mine);
@@ -565,12 +568,19 @@ function renderStatus(){
   else if(cfg.kind==='pack')who='In attesa del pacchetto';
   $('stWho').textContent=who;
   // ordine di chiamata: colonna verticale; su mobile solo le prime 2 squadre ancora da chiamare, le altre nell'accordion
-  const list=st.order.length?st.order:cfg.order,row=$('orderRow'),pend=list.filter(t=>!st.done.includes(t));
-  const vis=new Set((pend.length&&st.phase!=='done'?pend:list).slice(0,2));
+  // ordine: prima chi deve ancora chiamare in questo giro; in basso chi ha già chiamato, già nell'ordine previsto per il giro successivo
+  const cur0=st.order.length?st.order:cfg.order,row=$('orderRow');
+  const running=st.phase!=='done'&&st.phase!=='lobby';
+  const pend=cur0.filter(t=>!st.done.includes(t));
+  const nxt=L.calcOrder(cfg,D.rosters,cur0).filter(t=>st.done.includes(t));
+  const list=running?[...pend,...nxt]:L.calcOrder(cfg,D.rosters,cur0);
+  const vis=new Set((pend.length&&running?pend:list).slice(0,2));
   row.textContent='';
   list.forEach((t,i)=>{
-    const cls=(st.cur===t&&st.phase!=='done'?'cur ':'')+(st.done.includes(t)?'done ':'')+(me&&me.team===t?'me ':'')+(vis.has(t)?'':'hid');
-    row.append(el('li',{class:cls.trim()},el('span',{class:'no',text:i+1}),el('i',{class:'dot'+(isOn(t)?'':' off')}),el('span',{class:'nm',text:tn(t)}),el('small',{text:L.teamValue(cfg,D.rosters[t])})));
+    const dn=running&&st.done.includes(t);
+    const cls=(st.cur===t&&running?'cur ':'')+(dn?'done ':'')+(me&&me.team===t?'me ':'')+(vis.has(t)?'':'hid');
+    row.append(el('li',{class:cls.trim(),title:dn?'Ha già chiamato: posizione prevista nel prossimo giro':''},el('span',{class:'no',text:i+1}),el('i',{class:'dot'+(isOn(t)?'':' off')}),el('span',{class:'nm',text:tn(t)}),el('small',{text:L.teamValue(cfg,D.rosters[t])})));
+    if(running&&nxt.length&&pend.length&&i===pend.length-1)row.append(el('li',{class:'sepn',text:'Già chiamato · ordine del prossimo giro'}));
   });
   const more=$('ordMore');more.hidden=list.length<=2;
   const open=row.classList.contains('open');more.setAttribute('aria-expanded',String(open));
@@ -579,7 +589,8 @@ function renderStatus(){
   setIco($('bPause'),paused?'play':'pause',paused?'Riprendi':'Pausa');
   $('bPause').disabled=st.phase==='done';
   $('bPass').disabled=!(run&&st.cur>=0);
-  $('bEnd').disabled=st.phase==='done';
+  {const done=st.phase==='done',b=$('bEnd');
+    setIco(b,done?'play':'stop',done?'Riattiva asta':'Termina asta');b.classList.toggle('danger',!done);b.disabled=false}
   $('bOpt').hidden=!(isAdmin&&paused);
 }
 function renderCall(){
@@ -666,13 +677,111 @@ function renderPack(mine){
     const can=mine&&avail&&L.fits(cfg,ro,pl);
     box.append(el('div',{class:'pcard'+(avail?'':' taken')+(it.length>1?' pair':'')},
       it.length>1?el('div',{class:'tg',text:'COPPIA PORTIERI · 2 giocatori in un turno'}):null,
-      pl.map(p=>el('div',{class:'pl'},roleBadge(p),crest(p.t,'md',p.c),
-        el('div',{},el('div',{class:'n',text:p.n}),el('div',{class:'s tm'},el('span',{class:'tn',text:p.t})),
-          p.c?el('div',{class:'s s2'},flag(p.c),el('span',{text:p.c})):null),
-        el('div',{class:'fv'},fvOf(p),el('small',{text:fvName()})))),
-      by?el('div',{class:'by',text:'Preso da '+tn(by.t)}):(mine?callBtn('k'+i,it,can,it.length>1?'Scegli la coppia':'Scegli'):null)));
+      el('div',{class:'pls'},pl.map(p=>el('div',{class:'pl'},roleBadge(p),crest(p.t,'md',p.c),
+        el('div',{class:'nb'},el('div',{class:'n',text:p.n}),el('div',{class:'s tm'},el('span',{class:'tn',text:p.t}),
+          p.c?el('span',{class:'lgn'},flag(p.c),el('span',{text:p.c})):null)),
+        el('div',{class:'fv'},fvOf(p),el('small',{text:fvName()}))))),
+      by?el('div',{class:'by',text:'Preso da '+tn(by.t)}):(mine?callBtn('k'+i,it,can,it.length>1?'Pick coppia':'Pick'):null)));
   });
 }
+
+/* ================= La mia squadra / Giocatori liberi ================= */
+const f2=x=>x?(+x).toFixed(2):'–';
+const useFm=()=>L.hasFm(players);
+const lgBadge=c=>cfg.league==='euro'&&c?[flag(c),' '+c]:[];
+function metricLabel(){return useFm()?'Fm':fvName()}
+function cntRows(map,max,withFlag){
+  const rows=[...map.entries()].sort((a,b)=>b[1].n-a[1].n||String(a[0]).localeCompare(String(b[0])));
+  return el('div',{class:'cnt'},rows.map(([k,v])=>el('div',{class:'cr'},withFlag&&v.c?flag(v.c):null,el('span',{class:'cn',text:k}),
+    el('span',{class:'bar'},el('i',{style:'width:'+Math.round(100*v.n/Math.max(1,max))+'%'})),el('b',{text:v.n}))));
+}
+function renderMine(){
+  const sel=$('mtSel');
+  if(sel.options.length!==cfg.n){
+    sel.textContent='';cfg.order.slice().sort((a,b)=>a-b).forEach(t=>sel.append(el('option',{value:t,text:tn(t)})));
+  }
+  if(mtTeam==null||mtTeam>=cfg.n)mtTeam=me?me.team:cfg.order[0];
+  sel.value=String(mtTeam);
+  const box=$('mineBody');box.textContent='';
+  const ro=(D.rosters[mtTeam]||[]).slice().sort((a,b)=>L.ROLES.indexOf(a.r)-L.ROLES.indexOf(b.r)||fvOf(b)-fvOf(a));
+  const mantra=cfg.mode==='mantra',fm=useFm(),c=L.counts(ro);
+  box.append(el('div',{class:'msum'},
+    el('span',{class:'chipk'},'Giocatori',el('b',{text:mantra?ro.length+'/'+cfg.maxTot:ro.length})),
+    el('span',{class:'chipk'},fvName()+' totale',el('b',{text:L.teamValue(cfg,ro)})),
+    fm?el('span',{class:'chipk'},'Fm somma',el('b',{text:f2(ro.reduce((s,p)=>s+(p.mf||0),0))})):null));
+  if(!ro.length){box.append(el('div',{class:'empty',text:'Nessun acquisto per ora.'}));return}
+  // Top 11
+  const t=L.top11(cfg,ro,fm);
+  if(t){
+    const tt=el('div',{class:'t11'},el('div',{class:'th'},el('h3',{text:'TOP 11 · '+t.module}),el('span',{text:'ottimizzata su '+(fm?'Fm (fantamedia)':fvName())+' · totale '+(fm?f2(t.total):t.total)})));
+    t.rows.forEach(r=>tt.append(el('div',{class:'row'},el('span',{class:'sl',text:r.slot}),
+      el('div',{class:'nm'},r.p.n,el('small',{},r.p.t,...(cfg.league==='euro'&&r.p.c?[' · ',flag(r.p.c),' '+r.p.c]:[]))),
+      el('span',{class:'vv',text:fm?f2(r.v):r.v}))));
+    if(t.missing>0)tt.append(el('div',{class:'warn',text:'Rosa incompleta: mancano '+t.missing+' giocatori per coprire tutti i ruoli del modulo.'}));
+    box.append(tt);
+  }
+  // conteggi
+  const byRole=new Map(),byTeam=new Map(),byLg=new Map();
+  ro.forEach(p=>{
+    const k=L.RNAME[p.r];byRole.set(k,{n:(byRole.get(k)?.n||0)+1});
+    byTeam.set(p.t,{n:(byTeam.get(p.t)?.n||0)+1,c:cfg.league==='euro'?p.c:''});
+    if(cfg.league==='euro'&&p.c)byLg.set(p.c,{n:(byLg.get(p.c)?.n||0)+1,c:p.c});
+  });
+  const roleBox=el('div',{class:'mbox'},el('h3',{text:'Per ruolo'}));
+  if(!mantra){
+    const m=new Map();L.ROLES.forEach(r=>m.set(L.RNAME[r]+' ('+c[r]+'/'+cfg.quota[r]+')',{n:c[r]}));
+    roleBox.append(cntRows(m,Math.max(...L.ROLES.map(r=>cfg.quota[r]),1)));
+  }else{
+    const m=new Map();L.ROLES.forEach(r=>m.set(L.RNAME[r],{n:c[r]}));roleBox.append(cntRows(m,Math.max(...L.ROLES.map(r=>c[r]),1)));
+    const mr=new Map();ro.forEach(p=>L.mantraRoles(p).forEach(x=>mr.set(x,{n:(mr.get(x)?.n||0)+1})));
+    roleBox.append(el('div',{class:'lgh',text:'Ruoli Mantra (un multiruolo conta in ogni suo ruolo)'}),cntRows(mr,Math.max(...[...mr.values()].map(v=>v.n),1)));
+  }
+  const grid=el('div',{class:'mgrid'},roleBox);
+  if(cfg.league==='euro'&&byLg.size)grid.append(el('div',{class:'mbox'},el('h3',{text:'Per campionato'}),cntRows(new Map([...byLg.entries()].map(([k,v])=>[k,v])),ro.length,true)));
+  grid.append(el('div',{class:'mbox'},el('h3',{text:'Per squadra reale'}),cntRows(byTeam,Math.max(...[...byTeam.values()].map(v=>v.n)),cfg.league==='euro')));
+  box.append(grid);
+  // rosa completa
+  const rose=el('div',{class:'mbox mrose rb'},el('h3',{text:'Rosa completa'}));
+  L.ROLES.forEach(r=>{
+    const g=ro.filter(p=>p.r===r);if(!g.length)return;
+    rose.append(el('div',{class:'rg',text:L.RNAME[r].toUpperCase()+' ('+g.length+')'}));
+    g.forEach(p=>rose.append(el('div',{class:'pr'},el('span',{},crest(p.t,'xs',p.c),rtag(p),p.n,el('small',{class:'tmn',text:' · '+p.t})),
+      el('b',{text:fm?f2(p.mf)+' · '+fvOf(p):fvOf(p)}))));
+  });
+  box.append(rose);
+}
+function freeList(){
+  const q=fq.trim().toLowerCase(),mant=cfg.mode==='mantra';
+  let l=D.free.filter(p=>(!fRoleF||p.r===fRoleF)&&(!q||(p.n+' '+p.t+' '+(p.c||'')).toLowerCase().includes(q)));
+  const key={fvm:p=>fvOf(p),fm:p=>p.mf||0,mv:p=>p.mv||0,pv:p=>p.g||0}[fSort];
+  l=l.sort(fSort==='n'?(a,b)=>a.n.localeCompare(b.n):(a,b)=>key(b)-key(a)||fvOf(b)-fvOf(a)||a.n.localeCompare(b.n));
+  return l;
+}
+function renderFree(){
+  const fm=useFm();
+  const so=$('fSort'),opts=[['fvm',fvName()],...(fm?[['fm','Fantamedia (Fm)'],['mv','Media voto (Mv)']]:[]),['pv','Presenze (Pv)'],['n','Nome']];
+  if(so.options.length!==opts.length){so.textContent='';opts.forEach(([v,t])=>so.append(el('option',{value:v,text:t})))}
+  if(!opts.some(o=>o[0]===fSort))fSort='fvm';so.value=fSort;
+  const rf=$('fRole');
+  if(!rf.childElementCount){
+    [['Tutti',''],...L.ROLES.map(r=>[L.RNAME[r],r])].forEach(([t,v])=>rf.append(el('button',{type:'button','data-v':v,text:t,onclick:()=>{fRoleF=fRoleF===v?'':v;fMax=40;renderFree()}})));
+  }
+  [...rf.children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===fRoleF)));
+  const l=freeList();$('freeCnt').textContent='('+l.length+' su '+D.free.length+')';
+  const box=$('freeBody');box.textContent='';
+  if(!l.length){box.append(el('div',{class:'empty',text:'Nessun giocatore libero con questi filtri.'}));return}
+  l.slice(0,fMax).forEach(p=>{
+    box.append(el('div',{class:'frow'},crest(p.t,'sm',p.c),
+      el('div',{class:'nm'},el('div',{class:'n',text:p.n}),el('div',{class:'s'},rtag(p),el('span',{text:p.t}),...(cfg.league==='euro'&&p.c?[flag(p.c),el('span',{text:p.c})]:[]))),
+      el('div',{class:'st'},
+        fm?el('div',{class:'lo'},el('small',{text:'Mv'}),el('b',{text:f2(p.mv)})):null,
+        fm?el('div',{class:'lo'},el('small',{text:'Fm'}),el('b',{text:f2(p.mf)})):null,
+        el('div',{class:'lo'},el('small',{text:'Pv'}),el('b',{text:p.g||'–'})),
+        el('div',{},el('small',{text:fvName()}),el('b',{class:'main',text:fvOf(p)})))));
+  });
+  if(l.length>fMax)box.append(el('button',{class:'btn sm',text:'Mostra altri ('+(l.length-fMax)+')',onclick:()=>{fMax+=40;renderFree()}}));
+}
+function syncRoseBtn(){const ds=[...document.querySelectorAll('#roseList details')];$('roseAll').textContent=ds.length&&ds.every(d=>d.open)?'Comprimi tutte':'Espandi tutte'}
 function renderRose(){
   const box=$('roseList');box.textContent='';
   if(!roseInit&&me){roseOpen.add(me.team);roseInit=true}
@@ -689,20 +798,31 @@ function renderRose(){
     if(!ro.length)body.append(el('div',{class:'empty',text:'Nessun acquisto.'}));
     const d=el('details',{class:'rcard'+(me&&me.team===t?' me':'')},
       el('summary',{},el('span',{},el('span',{text:tn(t)}),el('small',{text:sum})),el('b',{text:L.teamValue(cfg,ro)})),body);
-    d.open=roseOpen.has(t);d.ontoggle=()=>{d.open?roseOpen.add(t):roseOpen.delete(t)};
+    d.open=roseOpen.has(t);d.ontoggle=()=>{d.open?roseOpen.add(t):roseOpen.delete(t);syncRoseBtn()};
     box.append(d);
   });
+  syncRoseBtn();
 }
 function renderHist(){
   const box=$('histList');box.textContent='';
   if(!D.list.length){box.append(el('div',{class:'empty',text:'Ancora nessun acquisto.'}));return}
+  const canUndo=isAdmin&&st.phase==='paused';
+  if(isAdmin&&!canUndo)box.append(el('div',{class:'hint',text:"Per annullare acquisti o interi pacchetti metti prima in pausa l'asta."}));
+  const perRound=new Map();D.list.forEach(k=>perRound.set(k.r,(perRound.get(k.r)||0)+1));
+  let lastR=null;
   D.list.slice().reverse().slice(0,300).forEach(k=>{
+    if(cfg.kind==='pack'&&k.r>0&&k.r!==lastR){
+      box.append(el('div',{class:'hgrp'},el('b',{text:'Pacchetto · giro '+k.r}),el('span',{text:perRound.get(k.r)+' acquisti'}),
+        canUndo?el('button',{class:'btn red sm'+(isArmC('upk'+k.r)?' armed':''),text:isArmC('upk'+k.r)?'Conferma?':'Elimina pacchetto',
+          onclick:dbl('upk'+k.r,'Eliminare tutti i '+perRound.get(k.r)+' acquisti del pacchetto del giro '+k.r+'?',()=>undoPackRound(k.r))}):null));
+    }
+    lastR=k.r;
     const names=k.ids.map(i=>{const p=D.byId.get(i);return p?p.n+' ('+p.r+', '+p.t+')':'#'+i}).join(' + ');
     const tag={1:'CASUALE',2:'AUTO',3:'IMPORT'}[k.a];
     box.append(el('div',{class:'hrow'},el('span',{class:'no',text:'#'+k.s}),
       el('div',{},el('div',{},el('b',{text:tn(k.t)}),' → '+names,tag?el('span',{class:'au',text:tag}):null),
         el('div',{class:'t',text:(k.r?'Giro '+k.r+' · ':'')+(k.ts?new Date(k.ts).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}):'')})),
-      isAdmin?el('button',{class:'btn red sm'+(isArmC('undo'+k.k)?' armed':''),text:isArmC('undo'+k.k)?'Conferma?':'Annulla',onclick:dbl('undo'+k.k,'Annullare l\'acquisto di '+k.ids.map(i=>D.byId.get(i)?.n).join(' + ')+' ('+tn(k.t)+')?',()=>undo(k.k))}):null));
+      canUndo?el('button',{class:'btn red sm'+(isArmC('undo'+k.k)?' armed':''),text:isArmC('undo'+k.k)?'Conferma?':'Annulla',onclick:dbl('undo'+k.k,'Annullare l\'acquisto di '+k.ids.map(i=>D.byId.get(i)?.n).join(' + ')+' ('+tn(k.t)+')?',()=>undo(k.k))}):null));
   });
 }
 
@@ -830,14 +950,32 @@ async function passTurn(){
   await exclusive(async()=>{if(st.phase==='running'&&st.cur>=0)await writeState(L.passTurn(cfg,st,players,picks,db.now()))});
 }
 async function endAsta(){
-  await exclusive(async()=>writeState({...st,v:st.v+1,phase:'done',cur:-1,deadline:0,remain:0,pack:null}));
+  await exclusive(async()=>writeState({...st,v:st.v+1,phase:'done',cur:-1,deadline:0,remain:0}));
+}
+async function reactivateAsta(){
+  await exclusive(async()=>{
+    if(st.phase!=='done')return;
+    const ns=L.reactivate(cfg,st,players,picks,db.now());
+    if(ns.phase==='done'){toast('Nessuna squadra può più acquistare: tutte le rose sono complete.',true);return}
+    await writeState(ns);toast('Asta riattivata.');
+  });
 }
 async function undo(key){
   if(!isAdmin)return;const k=picks[key];if(!k)return;
+  if(st.phase!=='paused'){toast('Per annullare un acquisto metti prima in pausa l\'asta.',true);return}
   await exclusive(async()=>{
     const r=L.undoPick(cfg,st,players,picks,key);if(!r)return;
     await writeState(r.state,{['picks/'+key]:null});
-    toast('Acquisto annullato: asta in pausa, premi Riprendi.');
+    toast('Acquisto annullato, ordine ricalcolato. Asta in pausa: premi Riprendi.');
+  });
+}
+async function undoPackRound(round){
+  if(!isAdmin||st.phase!=='paused'){toast('Per eliminare un pacchetto metti prima in pausa l\'asta.',true);return}
+  await exclusive(async()=>{
+    const r=L.undoPack(cfg,st,players,picks,round);if(!r)return;
+    const upd={};r.keys.forEach(k=>upd['picks/'+k]=null);
+    await writeState(r.state,upd);
+    toast('Pacchetto eliminato ('+r.keys.length+' acquisti), ordine ricalcolato. Asta in pausa.');
   });
 }
 async function deleteAsta(){
@@ -850,6 +988,20 @@ async function deleteAsta(){
     dead=true;clearInterval(tickT);
     location.hash='#/';
   });
+}
+function exportHistCsv(){
+  const q=s=>{s=String(s==null?'':s);return /[";\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+  const mant=cfg.mode==='mantra',rows=[['Giocatore','Ruolo','Squadra reale','Orario acquisto','Valore ('+(mant?'FVM M':'FVM')+')','Fantasquadra','Pacchetto','Turno di chiamata'].map(q).join(';')];
+  const cnt=new Map(),pad=n=>String(n).padStart(2,'0');
+  D.list.forEach(k=>{
+    const n=k.r?(cnt.set(k.r,(cnt.get(k.r)||0)+1),cnt.get(k.r)):'';
+    const d=k.ts?new Date(k.ts):null,ora=d?pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()+' '+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds()):'';
+    k.ids.forEach(i=>{const p=D.byId.get(i);
+      rows.push([p?p.n:'#'+i,p?(mant&&p.rm?p.rm:p.r):'',p?p.t:'',ora,p?L.fvmOf(p,cfg.mode):'',tn(k.t),cfg.kind==='pack'&&k.r?k.r:'',n].map(q).join(';'))});
+  });
+  const name=(cfg.name||'asta').replace(/[^\p{L}\p{N} ._-]/gu,'').trim()||'asta';
+  const a=el('a',{href:URL.createObjectURL(new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'})),download:'Storico '+name+'.csv'});
+  document.body.append(a);a.click();a.remove();
 }
 function exportCsv(){
   const name=(cfg.name||'asta').replace(/[^\p{L}\p{N} ._-]/gu,'').trim()||'asta';
@@ -934,13 +1086,14 @@ function bindUi(){
     })(ev);
   };
   $('impFile').onchange=async()=>{const f=$('impFile').files[0];$('impFile').value='';if(f)await importSituation(f)};
-  $('btnExport0').onclick=exportCsv;$('bExport').onclick=exportCsv;
+  $('btnExport0').onclick=exportCsv;$('bExport').onclick=exportCsv;$('histCsv').onclick=exportHistCsv;
   const delMsg=()=>"Eliminare definitivamente l'asta? Vengono cancellati configurazione, listone, rose e storico.";
   $('btnDel').onclick=dbl('del',delMsg(),deleteAsta);$('bDel').onclick=dbl('del',delMsg(),deleteAsta);
   $('bLink').onclick=copyLink;
   $('bPause').onclick=togglePause;
   $('bPass').onclick=ev=>dbl('pass','Passare il turno a '+tn(st.cur)+'? Potrà chiamare nel giro successivo.',passTurn)(ev);
-  $('bEnd').onclick=dbl('end',"Terminare l'asta? Le rose restano come sono.",endAsta);
+  const endH=dbl('end',"Terminare l'asta? Le rose restano come sono. Potrai riattivarla.",endAsta);
+  $('bEnd').onclick=ev=>st&&st.phase==='done'?reactivateAsta():endH(ev);
   $('bOpt').onclick=openOptions;$('oSave').onclick=saveOptions;$('oCancel').onclick=()=>$('dlgOpt').close();
   $('bHist').onclick=e=>{e.stopPropagation();document.body.classList.toggle('hist-open')};
   $('histClose').onclick=closeHist;
@@ -948,6 +1101,18 @@ function bindUi(){
   document.addEventListener('click',e=>{if(document.body.classList.contains('hist-open')&&!e.target.closest('#pHist')&&!e.target.closest('#bHist'))closeHist()});
   $('ordMore').onclick=()=>{$('orderRow').classList.toggle('open');renderStatus()};
   let qt=null;$('q').oninput=()=>{clearTimeout(qt);qt=setTimeout(()=>{qtxt=$('q').value;showMax=60;renderCall()},120)};
+  $('roseAll').onclick=()=>{
+    const ds=[...document.querySelectorAll('#roseList details')],open=ds.some(d=>!d.open);
+    ds.forEach(d=>{d.open=open;});(st.order.length?st.order:cfg.order).forEach(t=>open?roseOpen.add(t):roseOpen.delete(t));
+    $('roseAll').textContent=open?'Comprimi tutte':'Espandi tutte';
+  };
+  $('mtSel').onchange=()=>{mtTeam=Number($('mtSel').value);renderMine()};
+  $('fq').oninput=()=>{fq=$('fq').value;fMax=40;renderFree()};
+  $('fSort').onchange=()=>{fSort=$('fSort').value;fMax=40;renderFree()};
+  document.querySelectorAll('#secTabs [data-s]').forEach(b=>b.onclick=()=>{
+    $('vRun').dataset.sec=b.dataset.s;
+    document.querySelectorAll('#secTabs [data-s]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+  });
   document.querySelectorAll('.tabbar [data-t]').forEach(b=>b.onclick=()=>{
     $('vRun').dataset.tab=b.dataset.t;
     document.querySelectorAll('.tabbar [data-t]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));

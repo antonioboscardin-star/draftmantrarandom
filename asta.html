@@ -148,7 +148,7 @@
 </section>
 
 <!-- Asta in corso -->
-<section class="view" id="vRun" data-tab="call">
+<section class="view" id="vRun" data-tab="call" data-sec="rose">
   <div class="runlayout">
     <aside class="side">
       <div class="panel status" id="status">
@@ -178,12 +178,30 @@
         </div>
         <div id="packArea" class="packgrid"></div>
       </section>
-      <section class="panel tabp" id="pRose" aria-labelledby="hRose"><h2 id="hRose">Rose</h2><div id="roseList" class="roses"></div></section>
-      <section class="panel tabp" id="pHist" aria-labelledby="hHist"><button class="xclose" id="histClose" aria-label="Chiudi">✕</button><h2 id="hHist">Storico acquisti</h2><div id="histList" class="hist"></div></section>
+      <div class="sectabs" id="secTabs" role="group" aria-label="Sezioni">
+        <button type="button" data-s="rose" aria-pressed="true">Rose</button>
+        <button type="button" data-s="mine" aria-pressed="false">La mia squadra</button>
+        <button type="button" data-s="free" aria-pressed="false">Giocatori liberi</button>
+      </div>
+      <section class="panel tabp" id="pRose" aria-labelledby="hRose"><div class="mhead"><h2 id="hRose">Rose</h2><button type="button" class="btn sm" id="roseAll">Espandi tutte</button></div><div id="roseList" class="roses"></div></section>
+      <section class="panel tabp" id="pMine" aria-labelledby="hMine">
+        <div class="mhead"><h2 id="hMine">La mia squadra</h2><label class="inl mtsel"><span>Squadra</span><select id="mtSel" aria-label="Squadra da visualizzare"></select></label></div>
+        <div id="mineBody"></div>
+      </section>
+      <section class="panel tabp" id="pFree" aria-labelledby="hFree">
+        <h2 id="hFree">Giocatori liberi <small id="freeCnt"></small></h2>
+        <div class="searchbar"><input id="fq" type="search" placeholder="Cerca giocatore o squadra…" autocomplete="off" aria-label="Cerca tra i liberi">
+          <div class="filters" id="fRole" role="group" aria-label="Filtra per ruolo"></div>
+          <label class="inl"><span>Ordina per</span><select id="fSort" aria-label="Ordina per"></select></label></div>
+        <div class="flist" id="freeBody"></div>
+      </section>
+      <section class="panel tabp" id="pHist" aria-labelledby="hHist"><button class="xclose" id="histClose" aria-label="Chiudi">✕</button><div class="hhead"><h2 id="hHist">Storico acquisti</h2><button class="ib" id="histCsv" data-ico="download" title="Esporta storico acquisti (CSV)" aria-label="Esporta storico acquisti (CSV)"></button></div><div id="histList" class="hist"></div></section>
     </div>
   </div>
   <nav class="tabbar" aria-label="Sezioni">
     <button data-t="call" aria-pressed="true">Chiamata</button>
+    <button data-t="mine" aria-pressed="false">Squadra</button>
+    <button data-t="free" aria-pressed="false">Liberi</button>
     <button data-t="rose" aria-pressed="false">Rose</button>
     <button data-t="hist" aria-pressed="false">Storico</button>
     <span class="mini-clock" id="miniClock" aria-hidden="true"></span>

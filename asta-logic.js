@@ -8,7 +8,7 @@ const num=x=>{const v=Number(String(x).replace(',','.'));return Number.isFinite(
 
 /* ---------- Listone ---------- */
 const ALIAS={id:['id','codice','codicegiocatore'],r:['r','ruolo'],rm:['rm','ruolom','ruolomantra'],n:['nome','giocatore'],
-  t:['squadra','team'],c:['nazione','paese'],f:['fvm'],fm:['fvmm'],g:['pv','pg','presenze','partitegiocate','giocate'],
+  t:['squadra','team'],c:['nazione','paese'],f:['fvm'],fm:['fvmm'],g:['pv','pg','presenze','partitegiocate','giocate'],mf:['fm','fantamedia'],mv:['mv','mediavoto'],
   p:['coppia','blocco','bloccoporta','coppiaportieri','coppieportieri','pair']};
 const LABEL={id:'Id',r:'R',n:'Nome',t:'Squadra',f:'FVM'};
 
@@ -35,7 +35,7 @@ export function parseListone(rows){
     let fm=col.fm===undefined?f:num(r[col.fm]);if(Number.isNaN(fm)){fm=f;badFvm++}
     if(seen.has(id)){dup.push(id);continue}seen.add(id);
     out.players.push({id,r:role,rm:col.rm===undefined?'':String(r[col.rm]).trim(),n:String(r[col.n]).trim(),t:String(r[col.t]).trim(),
-      c:col.c===undefined?'':String(r[col.c]).trim(),f,fm,g:col.g===undefined?0:(num(r[col.g])||0),p:col.p===undefined?'':String(r[col.p]).trim()});
+      c:col.c===undefined?'':String(r[col.c]).trim(),f,fm,g:col.g===undefined?0:(num(r[col.g])||0),mf:col.mf===undefined?0:(num(r[col.mf])||0),mv:col.mv===undefined?0:(num(r[col.mv])||0),p:col.p===undefined?'':String(r[col.p]).trim()});
   }
   if(dup.length)out.errors.push('Id duplicati nel listone: '+dup.slice(0,5).join(', ')+(dup.length>5?'…':''));
   if(badRole)out.warnings.push(badRole+' righe con ruolo non valido, saltate.');
@@ -50,15 +50,15 @@ export function parseListone(rows){
   }
   return out;
 }
-export const packPlayers=ps=>ps.map(p=>[p.id,p.r,p.rm||'',p.n,p.t,p.c||'',p.f,p.fm,p.p||'',p.g||0]);
-export const unpackPlayers=o=>arr(o).map(a=>{a=arr(a);return{id:a[0],r:a[1],rm:a[2]||'',n:a[3],t:a[4],c:a[5]||'',f:a[6],fm:a[7],p:a[8]||'',g:+a[9]||0}});
+export const packPlayers=ps=>ps.map(p=>[p.id,p.r,p.rm||'',p.n,p.t,p.c||'',p.f,p.fm,p.p||'',p.g||0,p.mf||0,p.mv||0]);
+export const unpackPlayers=o=>arr(o).map(a=>{a=arr(a);return{id:a[0],r:a[1],rm:a[2]||'',n:a[3],t:a[4],c:a[5]||'',f:a[6],fm:a[7],p:a[8]||'',g:+a[9]||0,mf:+a[10]||0,mv:+a[11]||0}});
 export const fvmOf=(p,mode)=>mode==='mantra'?p.fm:p.f;
 
 /* ---------- Normalizzazione dati letti da Firebase (array/oggetti vuoti spariscono) ---------- */
 export function normCfg(c){
   const q=c.quota||{};
   const tmo=['none','assign','pass'].includes(c.tmo)?c.tmo:(c.skip?'assign':'none');
-  return{...c,tmo,skip:tmo==='assign',lockOrder:!!c.lockOrder,gk:c.gk==null?3:+c.gk||0,names:arr(c.names).map(String),order:arr(c.order).map(Number),quota:{P:+q.P||0,D:+q.D||0,C:+q.C||0,A:+q.A||0}};
+  return{...c,tmo,skip:tmo==='assign',lockOrder:!!c.lockOrder,gkMin:c.gkMin!=null?+c.gkMin||0:(c.gk!=null?+c.gk||0:3),gkMax:c.gkMax!=null?+c.gkMax:(+c.maxTot||0),names:arr(c.names).map(String),order:arr(c.order).map(Number),quota:{P:+q.P||0,D:+q.D||0,C:+q.C||0,A:+q.A||0}};
 }
 export function normState(s){
   const st={v:0,phase:'lobby',round:0,order:[],done:[],tn:0,cur:-1,deadline:0,remain:0,pack:null,sq:0,...(s||{})};
@@ -80,15 +80,20 @@ export function derive(cfg,players,picks){
   return{byId,taken,rosters,list,free:players.filter(p=>!taken.has(p.id))};
 }
 export const counts=roster=>{const c={P:0,D:0,C:0,A:0};roster.forEach(p=>c[p.r]++);return c};
+// Mantra: massimo portieri come blocco; i posti per i portieri minimi restano riservati (movimento <= maxTot - gkMin)
+const gkN=r=>r.filter(p=>p.r==='P').length;
 export function fits(cfg,roster,add){
-  if(cfg.mode==='mantra')return roster.length+add.length<=cfg.maxTot;
+  if(cfg.mode==='mantra'){
+    const all=roster.concat(add),g=gkN(all);
+    return all.length<=cfg.maxTot&&g<=cfg.gkMax&&all.length-g<=cfg.maxTot-cfg.gkMin;
+  }
   const c=counts(roster);add.forEach(p=>c[p.r]++);return ROLES.every(r=>c[r]<=cfg.quota[r]);
 }
 export function isFull(cfg,roster){
-  if(cfg.mode==='mantra')return roster.length>=cfg.maxTot;
+  if(cfg.mode==='mantra'){const g=gkN(roster);return roster.length>=cfg.maxTot||(g>=cfg.gkMax&&roster.length-g>=cfg.maxTot-cfg.gkMin)}
   const c=counts(roster);return ROLES.every(r=>c[r]>=cfg.quota[r]);
 }
-export const metMin=(cfg,roster)=>cfg.mode==='mantra'?roster.length>=cfg.minTot:isFull(cfg,roster);
+export const metMin=(cfg,roster)=>cfg.mode==='mantra'?roster.length>=cfg.minTot&&gkN(roster)>=Math.min(cfg.gkMin,cfg.maxTot):isFull(cfg,roster);
 export const wanted=cfg=>cfg.mode==='mantra'?cfg.maxTot:ROLES.reduce((s,r)=>s+cfg.quota[r],0);
 export const teamValue=(cfg,roster)=>roster.reduce((s,p)=>s+fvmOf(p,cfg.mode),0);
 // lockOrder (aste di riparazione): l'ordine iniziale non viene mai ricalcolato
@@ -99,7 +104,7 @@ export function calcOrder(cfg,rosters,prev){
 }
 const freeCounts=free=>{const c={P:0,D:0,C:0,A:0};free.forEach(p=>c[p.r]++);return c};
 function canTakeAny(cfg,roster,fc,nFree){
-  if(cfg.mode==='mantra')return roster.length<cfg.maxTot&&nFree>0;
+  if(cfg.mode==='mantra'){const g=gkN(roster);return roster.length<cfg.maxTot&&((g<cfg.gkMax&&fc.P>0)||(roster.length-g<cfg.maxTot-cfg.gkMin&&nFree-fc.P>0))}
   const c=counts(roster);return ROLES.some(r=>c[r]<cfg.quota[r]&&fc[r]>0);
 }
 export const itemAvail=(it,taken)=>it.every(id=>!taken.has(id));
@@ -241,19 +246,52 @@ export function resume(cfg,st,players,picks,now){
   if(st.cur>=0)return{...st,v:st.v+1,phase:'running',deadline:now+(st.remain||(st.turnSecs||cfg.callSecs)*1000),remain:0};
   return settle(cfg,{...st,v:st.v+1,phase:'running'},derive(cfg,players,picks),now);
 }
-export function undoPick(cfg,st,players,picks,key){
-  const pk=picks[key];if(!pk)return null;
-  const rest={...picks};delete rest[key];
+// ordine del giro in corso: calcolato sui soli acquisti dei giri precedenti
+function roundOrder(cfg,players,picks,round){
+  // si ripercorrono i giri dall'inizio: a ogni giro vale il totale FVM degli acquisti dei giri precedenti, a parità l'ordine del giro prima
+  let ord=cfg.order.slice();
+  for(let r=1;r<=round;r++){
+    const before={};for(const k in picks)if((picks[k].r||0)<r)before[k]=picks[k];
+    ord=calcOrder(cfg,derive(cfg,players,before).rosters,ord);
+  }
+  return ord;
+}
+function afterUndo(cfg,st,players,rest,removed,whole){
   const next={...st,v:st.v+1};
-  if((st.phase==='running'||st.phase==='paused')&&pk.r===st.round){
-    next.done=st.done.filter(x=>x!==pk.t);next.cur=pk.t;next.phase='paused';next.deadline=0;
-    next.tn=Math.max(0,(st.tn||1)-1);next.turnSecs=secsFor(cfg,next);next.remain=next.turnSecs*1000;
+  const active=st.phase==='running'||st.phase==='paused';
+  if(active){
+    if(removed.some(x=>x.r===st.round)){
+      if(whole){next.done=[];next.cur=-1;next.tn=0;next.pack=null;next.remain=0}
+      else{
+        const ts=new Set(removed.map(x=>x.t));
+        next.done=st.done.filter(x=>!ts.has(x));next.cur=removed[0].t;
+        next.tn=Math.max(0,(st.tn||removed.length)-removed.length);next.turnSecs=secsFor(cfg,next);next.remain=next.turnSecs*1000;
+      }
+      next.phase='paused';next.deadline=0;
+    }
+    next.order=roundOrder(cfg,players,rest,st.round);
   }else if(st.phase==='done'){
     const D=derive(cfg,players,rest);
     next.phase='paused';next.cur=-1;next.deadline=0;next.remain=0;next.done=[];next.tn=0;next.pack=null;
     next.round=(st.round||0)+1;next.order=calcOrder(cfg,D.rosters,st.order);
   }
   return{state:next,picks:rest};
+}
+export function undoPick(cfg,st,players,picks,key){
+  const pk=picks[key];if(!pk)return null;
+  const rest={...picks};delete rest[key];
+  return afterUndo(cfg,st,players,rest,[pk],false);
+}
+// PackDraft: elimina tutti gli acquisti di un pacchetto (= un giro)
+export function undoPack(cfg,st,players,picks,round){
+  const rest={},removed=[],keys=[];
+  for(const k in picks){if(picks[k].r===round&&round>0){removed.push(picks[k]);keys.push(k)}else rest[k]=picks[k]}
+  if(!removed.length)return null;
+  const r=afterUndo(cfg,st,players,rest,removed,true);r.keys=keys;return r;
+}
+// riattiva un'asta terminata (l'ordine del giro e gli acquisti restano come sono)
+export function reactivate(cfg,st,players,picks,now){
+  return settle(cfg,{...st,v:st.v+1,phase:'running',cur:-1,deadline:0,remain:0},derive(cfg,players,picks),now);
 }
 
 /* ---------- CSV riepilogo / situazione di partenza ---------- */
@@ -318,7 +356,7 @@ export function trimPlan(players,cfg,pct,taken){
   if(!mantra){
     for(const r of ROLES)groups.push({key:r,label:RNAME[r],pool:free.filter(p=>p.r===r),slots:Math.max(0,cfg.n*cfg.quota[r]-takenN(p=>p.r===r))});
   }else{
-    const gk=Math.max(0,Math.min(cfg.maxTot,cfg.gk==null?3:cfg.gk));
+    const gk=Math.max(0,Math.min(cfg.maxTot,cfg.gkMin==null?3:cfg.gkMin));
     groups.push({key:'P',label:RNAME.P,pool:free.filter(p=>p.r==='P'),slots:Math.max(0,cfg.n*gk-takenN(p=>p.r==='P'))});
     groups.push({key:'M',label:RNAME.M,pool:free.filter(p=>p.r!=='P'),slots:Math.max(0,cfg.n*(cfg.maxTot-gk)-takenN(p=>p.r!=='P'))});
   }
@@ -353,3 +391,70 @@ export function trimPlan(players,cfg,pct,taken){
   const kept=players.filter(p=>!removed.has(p.id));
   return{kept,removed:players.filter(p=>removed.has(p.id)),rows,pct};
 }
+
+/* ---------- Top 11 ---------- */
+// Classic: 1 P + D-C-A secondo il modulo. Mantra: ogni posto accetta solo certi ruoli Mantra (un giocatore multiruolo può coprire un posto se ha quel ruolo).
+export const CLASSIC_MODULES=[['3-4-3',3,4,3],['3-5-2',3,5,2],['4-3-3',4,3,3],['4-4-2',4,4,2],['4-5-1',4,5,1],['5-3-2',5,3,2],['5-4-1',5,4,1]];
+// Moduli ufficiali Mantra 2026/27 (ogni posto può avere più ruoli ammessi, separati da "/")
+const T3=['Dc','Dc','Dc/B'],T4=['Dd','Dc','Dc','Ds'];
+export const MANTRA_MODULES=[
+  ['3-4-3',['Por',...T3,'E','M/C','C','E','W/A','A/Pc','W/A']],
+  ['3-4-1-2',['Por',...T3,'E','M/C','C','E','T','A/Pc','A/Pc']],
+  ['3-4-2-1',['Por',...T3,'M','M/C','E','E/W','T','T/A','A/Pc']],
+  ['3-5-2',['Por',...T3,'M/C','M','E','E/W','C','A/Pc','A/Pc']],
+  ['3-5-1-1',['Por',...T3,'M','M','C','E/W','E/W','T/A','A/Pc']],
+  ['4-3-3',['Por',...T4,'M/C','M','C','W/A','A/Pc','W/A']],
+  ['4-3-1-2',['Por',...T4,'M/C','M','C','T','T/A/Pc','A/Pc']],
+  ['4-4-2',['Por',...T4,'M/C','C','E','E/W','A/Pc','A/Pc']],
+  ['4-1-4-1',['Por',...T4,'M','C/T','T','E/W','W','A/Pc']],
+  ['4-4-1-1',['Por',...T4,'M','C','E/W','E/W','T/A','A/Pc']],
+  ['4-2-3-1',['Por',...T4,'M','M/C','W/T','T','W/A','A/Pc']],
+];
+export const mantraRoles=p=>String(p.rm||'').split(/[;,\/\s]+/).map(x=>x.trim()).filter(Boolean).map(x=>x.charAt(0).toUpperCase()+x.slice(1).toLowerCase());
+const slotOk=(slot,roles)=>slot.split('/').some(x=>roles.includes(x));
+export function hasFm(players){return players.some(p=>p.mf>0)}
+export const topMetric=(p,useFm,mode)=>useFm?(p.mf||0):fvmOf(p,mode);
+// restituisce {module,total,rows:[{slot,p,v}],missing} oppure null se la rosa è vuota
+export function top11(cfg,roster,useFm){
+  const mode=cfg.mode,val=p=>topMetric(p,useFm,mode),tie=p=>fvmOf(p,mode);
+  const better=(a,b)=>!b||a.total>b.total+1e-9||(Math.abs(a.total-b.total)<=1e-9&&a.n>b.n)||(Math.abs(a.total-b.total)<=1e-9&&a.n===b.n&&a.tie>b.tie);
+  let best=null;
+  if(!roster.length)return null;
+  if(mode!=='mantra'){
+    const by=r=>roster.filter(p=>p.r===r).sort((a,b)=>val(b)-val(a)||tie(b)-tie(a));
+    const G={P:by('P'),D:by('D'),C:by('C'),A:by('A')};
+    for(const [name,d,c,a] of CLASSIC_MODULES){
+      const need={P:1,D:d,C:c,A:a},rows=[];let total=0,tt=0,n=0;
+      for(const r of ROLES)G[r].slice(0,need[r]).forEach(p=>{rows.push({slot:r,p,v:val(p)});total+=val(p);tt+=tie(p);n++});
+      const cand={module:name,total,rows,n,tie:tt,missing:11-n};
+      if(better(cand,best))best=cand;
+    }
+    return best;
+  }
+  const pl=roster.map(p=>({p,roles:mantraRoles(p)}));
+  for(const [name,slots] of MANTRA_MODULES){
+    const S=slots.length;
+    // dp[mask] = miglior totale riempiendo i posti di mask con i primi i giocatori
+    let dp=new Map([[0,{t:0,tt:0,as:[]}]]);
+    for(let i=0;i<pl.length;i++){
+      const nx=new Map(dp);
+      for(const [mask,st] of dp){
+        for(let k=0;k<S;k++){
+          if(mask&(1<<k)||!slotOk(slots[k],pl[i].roles))continue;
+          const m2=mask|(1<<k),t=st.t+val(pl[i].p),tt=st.tt+tie(pl[i].p),cur=nx.get(m2);
+          if(!cur||t>cur.t+1e-9||(Math.abs(t-cur.t)<=1e-9&&tt>cur.tt))nx.set(m2,{t,tt,as:[...st.as,[k,i]]});
+        }
+      }
+      dp=nx;
+    }
+    // si preferisce il maggior numero di posti coperti, poi il totale
+    let bm=null;
+    for(const [mask,st] of dp){const c=popcount(mask);if(!bm||c>bm.c||(c===bm.c&&(st.t>bm.st.t+1e-9||(Math.abs(st.t-bm.st.t)<=1e-9&&st.tt>bm.st.tt))))bm={c,st}}
+    if(!bm)continue;
+    const rows=bm.st.as.sort((a,b)=>a[0]-b[0]).map(([k,i])=>({slot:slots[k],p:pl[i].p,v:val(pl[i].p)}));
+    const cand={module:name,total:bm.st.t,rows,n:bm.c,tie:bm.st.tt,missing:S-bm.c};
+    if(cand.n>(best?best.n:-1)||(cand.n===(best?best.n:-1)&&better(cand,best)))best=cand;
+  }
+  return best;
+}
+const popcount=x=>{let c=0;while(x){c+=x&1;x>>=1}return c};
