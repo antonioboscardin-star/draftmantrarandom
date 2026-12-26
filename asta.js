@@ -123,7 +123,7 @@ let me=null,isAdmin=false,leaveP=null,joinedTeam=-1,pendingCall=null,armed=null,
 let fq='',fRoleF='',fSort='fvm',fMax=40,mtTeam=null,qtxt='',roleF='',showMax=60,packRole='rnd',lastBeep='',lastEnd='',expKey='',callsInit=false,procN={};
 const roseOpen=new Set();let roseInit=false;
 const AR=()=>'auctions/'+id,UA=()=>'users/'+db.uid+'/aste/';
-const tn=t=>((cfg.names[t]||'')+'').trim()||('Squadra '+(t+1));
+const tn=t=>((((teams[t]&&teams[t].label)||cfg.names[t])||'')+'').trim()||('Squadra '+(t+1));
 const isOn=t=>!!online&&!!online[t]&&Object.keys(online[t]).length>0;
 const descr=c=>[c.mode==='mantra'?'Mantra':'Classic',c.kind==='pack'?'PackDraft':'Draft',c.league==='euro'?'Euroleghe':'Serie A',c.n+' squadre'].join(' · ');
 const fvName=()=>cfg.mode==='mantra'?'FVM M':'FVM';
@@ -547,8 +547,33 @@ function render(){
   renderHeader();
   if(st.phase==='lobby'){view('lobby');renderLobby()}else{view('run');renderRun()}
 }
+async function adminRename(t,v){
+  v=String(v||'').replace(/\s+/g,' ').trim().slice(0,24);if(!v)return;
+  try{
+    await db.update(AR()+'/cfg/names',{[t]:v});
+    if(teams[t]&&teams[t].label)await db.update(AR()+'/teams/'+t,{label:null});
+    toast('Nome squadra aggiornato.');
+  }catch(e){toast('Non riuscito: '+e.message,true)}
+}
+let editingName=false;
+async function saveName(v){
+  if(!me)return;
+  v=String(v||'').replace(/\s+/g,' ').trim().slice(0,24);editingName=false;
+  try{await db.update(AR()+'/teams/'+me.team,{label:v&&v!==(cfg.names[me.team]||'')?v:null});toast(v?'Nome squadra aggiornato.':'Nome originale ripristinato.')}
+  catch(e){toast('Non riuscito: '+e.message,true)}
+  renderHeader();
+}
 function renderHeader(){
-  const t=$('meTeam');t.hidden=!me;if(me)t.textContent=tn(me.team);
+  const t=$('meTeam');t.hidden=!me;
+  if(me&&!(editingName&&$('meName'))){
+    t.textContent='';
+    if(editingName){
+      const inp=el('input',{id:'meName',class:'meinp',maxlength:'24',value:tn(me.team),'aria-label':'Nome squadra',
+        onkeydown:e=>{if(e.key==='Enter')saveName(inp.value);if(e.key==='Escape'){editingName=false;renderHeader()}}});
+      t.append(inp,el('button',{class:'mini ok',type:'button',title:'Salva nome',text:'✓',onclick:()=>saveName(inp.value)}),el('button',{class:'mini',type:'button',title:'Annulla',text:'✕',onclick:()=>{editingName=false;renderHeader()}}));
+      setTimeout(()=>{inp.focus();inp.select()},0);
+    }else t.append(el('span',{text:tn(me.team)}),el('button',{class:'mini ed',type:'button',title:'Cambia il nome della tua squadra','aria-label':'Cambia nome squadra',text:'✎',onclick:()=>{editingName=true;renderHeader()}}));
+  }
   const free=!me?cfg.order.filter(x=>!teams[x]):[],jl=$('jpList');
   $('lbJoin').hidden=!(st.phase!=='lobby'&&free.length);jl.textContent='';
   free.forEach(x=>jl.append(el('button',{class:'btn sm',text:tn(x),onclick:()=>claimTeam(x)})));
@@ -581,6 +606,11 @@ function renderLobby(){
     (me?'':' · scegli anche tu la tua squadra');
 }
 function renderRun(){renderStatus();renderCall();renderRose();renderMine();renderFree();renderHist();updateClock()}
+function setTurnBtn(t){
+  const k='turn'+t,b=el('button',{class:'ib sm setcur'+(isArmC(k)?' armed':''),type:'button',title:'Dai la chiamata a questa squadra','aria-label':'Chiama ora: '+tn(t),
+    onclick:dbl(k,'Dare ora la chiamata a '+tn(t)+'?',()=>exclusive(async()=>{if((st.phase==='running'||st.phase==='paused')&&st.cur>=0&&st.cur!==t)await writeState(L.setTurn(cfg,st,t,db.now()))}))});
+  setIco(b,'play');return b;
+}
 function renderStatus(){
   const run=st.phase==='running',paused=st.phase==='paused',mine=!!(me&&run&&st.cur===me.team);
   $('status').classList.toggle('mine',mine);
@@ -603,7 +633,8 @@ function renderStatus(){
   list.forEach((t,i)=>{
     const dn=running&&st.done.includes(t);
     const cls=(st.cur===t&&running?'cur ':'')+(dn?'done ':'')+(me&&me.team===t?'me ':'')+(vis.has(t)?'':'hid');
-    row.append(el('li',{class:cls.trim(),title:dn?'Ha già chiamato: posizione prevista nel prossimo giro':''},el('span',{class:'no',text:i+1}),el('i',{class:'dot'+(isOn(t)?'':' off')}),el('span',{class:'nm',text:tn(t)}),el('small',{text:L.teamValue(cfg,D.rosters[t])})));
+    row.append(el('li',{class:cls.trim(),title:dn?'Ha già chiamato: posizione prevista nel prossimo giro':''},el('span',{class:'no',text:i+1}),el('i',{class:'dot'+(isOn(t)?'':' off')}),el('span',{class:'nm',text:tn(t)}),el('small',{text:L.teamValue(cfg,D.rosters[t])}),
+      isAdmin&&running&&st.cur>=0&&st.cur!==t?setTurnBtn(t):null));
     if(running&&nxt.length&&pend.length&&i===pend.length-1)row.append(el('li',{class:'sepn',text:'Già chiamato · ordine del prossimo giro'}));
   });
   const more=$('ordMore');more.hidden=list.length<=2;
@@ -870,6 +901,11 @@ function renderRose(){
     const c=L.counts(ro);
     const sum=cfg.mode==='mantra'?ro.length+'/'+cfg.maxTot+' (min '+cfg.minTot+')':L.ROLES.map(r=>r+' '+c[r]+'/'+cfg.quota[r]).join(' · ');
     const body=el('div',{class:'rb'});
+    if(isAdmin){
+      const inp=el('input',{class:'meinp',maxlength:'24',value:tn(t),'aria-label':'Nome squadra'});
+      inp.onchange=()=>adminRename(t,inp.value);
+      body.append(el('div',{class:'acct'},el('span',{text:'Nome squadra'}),inp));
+    }
     if(isAdmin&&st.phase==='paused'){
       const tv=teams[t],k='rel'+t;
       body.append(el('div',{class:'acct'},el('span',{text:tv?'Account: '+(tv.name||'—'):'Squadra libera: un partecipante può collegarsi'}),
@@ -1093,18 +1129,6 @@ function exportCsv(){
   const a=el('a',{href:URL.createObjectURL(new Blob([L.buildCsv(cfg,D)],{type:'text/csv;charset=utf-8'})),download:'Asta '+name+'.csv'});
   document.body.append(a);a.click();a.remove();
 }
-async function importSituation(file){
-  const m=$('impMsg');m.textContent='';
-  const res=L.parseSituation(await file.text(),cfg,players);
-  if(res.errors.length){m.className='hint err';m.textContent='✗ '+res.errors.slice(0,4).join(' · ')+(res.errors.length>4?' …':'');return}
-  m.className='hint';m.textContent='';
-  const go=el('button',{class:'btn go sm',type:'button',text:'Conferma il caricamento di '+res.picks.length+' acquisti'+(D.list.length?' (sostituisce i '+D.list.length+' già presenti)':''),
-    onclick:dbl('imp','Caricare '+res.picks.length+' acquisti come situazione di partenza?',async()=>{
-      try{await db.set(AR()+'/picks',L.importPicks(cfg,res.picks,db.now()))}catch(e){m.className='hint err';m.textContent='✗ '+e.message;return}
-      m.className='hint';m.textContent='✓ Caricati '+res.picks.length+' acquisti.'+(res.warnings.length?' '+res.warnings.length+' avvisi.':'')+' Ora puoi applicare i tagli automatici al listone.';
-    })});
-  m.append('File letto: '+res.picks.length+' acquisti. ',go);
-}
 async function copyLink(){
   const url=location.href.split('#')[0]+'#/'+id;
   try{await navigator.clipboard.writeText(url);toast("Link copiato: chi lo apre accede con Google e sceglie la squadra.")}
@@ -1154,7 +1178,6 @@ function bindUi(){
     if(!miss.length)return startAsta();
     dbl('start','Non tutte le squadre sono collegate ('+miss.map(tn).join(', ')+'). Avviare comunque?',startAsta)(ev)};
   $('btnShuffle').onclick=dbl('shuf','Sorteggiare di nuovo l\'ordine di prima chiamata?',()=>{if(st.phase==='lobby')saveOrder(shuffle(cfg.order))});
-  $('btnImport').onclick=()=>$('impFile').click();
   $('btnTrim').onclick=ev=>{
     if(!isAdmin||st.phase!=='lobby')return;
     const pct=getNum('trimPct',30);if(!(pct>=0&&pct<=300)){toast('La percentuale deve essere tra 0 e 300.',true);return}
@@ -1172,7 +1195,6 @@ function bindUi(){
   };
   $('fReload').onclick=()=>{if(st.phase!=='paused')return toast("Metti in pausa l'asta per modificare il listone.",true);$('fFile').click()};
   $('fFile').onchange=async()=>{const f=$('fFile').files[0];$('fFile').value='';if(f)await reloadListone(f)};
-  $('impFile').onchange=async()=>{const f=$('impFile').files[0];$('impFile').value='';if(f)await importSituation(f)};
   $('btnExport0').onclick=exportCsv;$('bExport').onclick=exportCsv;$('histCsv').onclick=exportHistCsv;
   const delMsg=()=>"Eliminare definitivamente l'asta? Vengono cancellati configurazione, listone, rose e storico.";
   $('btnDel').onclick=dbl('del',delMsg(),deleteAsta);$('bDel').onclick=dbl('del',delMsg(),deleteAsta);

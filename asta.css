@@ -422,3 +422,9 @@ img.logo{width:34px;height:34px;display:block;flex:none;padding:0;border:0;backg
 .fadm{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px}
 .frow .frdel{margin-left:6px}.frow .st{display:flex;align-items:center;gap:10px}
 .acct{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0 8px;color:var(--muted);font-size:13px}
+
+.pill .meinp{width:9em;font-size:13px;padding:2px 6px;border-radius:6px;border:1px solid var(--line2);background:var(--bg);color:inherit}
+.pill .tm{display:inline-flex;align-items:center;gap:4px}
+.mini.ed,.mini.ok{padding:0 6px;min-width:22px}
+.setcur{margin-left:auto;width:28px;height:28px;min-width:28px}
+#orderRow li .setcur{opacity:.8}

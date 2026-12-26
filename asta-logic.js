@@ -241,6 +241,12 @@ export function passTurn(cfg,st,players,picks,now){
   const D=derive(cfg,players,picks);
   return settle(cfg,{...st,v:st.v+1,done:[...st.done,st.cur],tn:(st.tn||0)+1},D,now);
 }
+// l'admin sceglie la squadra che chiama adesso (anche una che aveva già chiamato in questo giro)
+export function setTurn(cfg,st,team,now){
+  if(st.cur<0||st.cur===team)return st;
+  const secs=st.turnSecs||cfg.callSecs,base={...st,v:st.v+1,done:st.done.filter(x=>x!==team),cur:team,turnSecs:secs};
+  return st.phase==='paused'?{...base,remain:secs*1000,deadline:0}:{...base,remain:0,deadline:now+secs*1000};
+}
 export const pause=(st,now)=>({...st,v:st.v+1,phase:'paused',remain:Math.max(0,st.deadline-now),deadline:0});
 export function resume(cfg,st,players,picks,now){
   if(st.cur>=0)return{...st,v:st.v+1,phase:'running',deadline:now+(st.remain||(st.turnSecs||cfg.callSecs)*1000),remain:0};
