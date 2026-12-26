@@ -188,7 +188,7 @@
       <div class="sectabs" id="secTabs" role="group" aria-label="Sezioni">
         <button type="button" data-s="rose" aria-pressed="true">Rose</button>
         <button type="button" data-s="mine" aria-pressed="false">La mia squadra</button>
-        <button type="button" data-s="free" aria-pressed="false">Giocatori liberi</button>
+        <button type="button" data-s="free" aria-pressed="false">Listone</button>
       </div>
       <section class="panel tabp" id="pRose" aria-labelledby="hRose"><div class="mhead"><h2 id="hRose">Rose</h2><button type="button" class="btn sm" id="roseAll">Espandi tutte</button></div><div id="roseList" class="roses"></div></section>
       <section class="panel tabp" id="pMine" aria-labelledby="hMine">
@@ -196,8 +196,9 @@
         <div id="mineBody"></div>
       </section>
       <section class="panel tabp" id="pFree" aria-labelledby="hFree">
-        <h2 id="hFree">Giocatori liberi <small id="freeCnt"></small></h2>
-        <div class="searchbar"><input id="fq" type="search" placeholder="Cerca giocatore o squadra…" autocomplete="off" aria-label="Cerca tra i liberi">
+        <h2 id="hFree">Listone <small id="freeCnt"></small></h2>
+        <div class="fadm" id="fAdm" hidden><button type="button" class="btn sm" id="fReload">Carica nuovo listone</button><input type="file" id="fFile" accept=".xlsx,.xls,.csv" hidden><span class="hint" id="fMsg"></span></div>
+        <div class="searchbar"><input id="fq" type="search" placeholder="Cerca giocatore o squadra…" autocomplete="off" aria-label="Cerca nel listone">
           <div class="filters" id="fRole" role="group" aria-label="Filtra per ruolo"></div>
           <label class="inl"><span>Ordina per</span><select id="fSort" aria-label="Ordina per"></select></label></div>
         <div class="flist" id="freeBody"></div>
@@ -208,7 +209,7 @@
   <nav class="tabbar" aria-label="Sezioni">
     <button data-t="call" aria-pressed="true">Chiamata</button>
     <button data-t="mine" aria-pressed="false">Squadra</button>
-    <button data-t="free" aria-pressed="false">Liberi</button>
+    <button data-t="free" aria-pressed="false">Listone</button>
     <button data-t="rose" aria-pressed="false">Rose</button>
     <button data-t="hist" aria-pressed="false">Storico</button>
     <span class="mini-clock" id="miniClock" aria-hidden="true"></span>

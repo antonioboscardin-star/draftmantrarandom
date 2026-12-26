@@ -118,7 +118,7 @@ async function makeDb(){
 }
 
 /* ================= Stato ================= */
-let db=null,id='',cfg=null,players=[],st=null,picks={},teams={},online={},replies={},D=null,isSuper=false;
+let plvSeen=0,db=null,id='',cfg=null,players=[],st=null,picks={},teams={},online={},replies={},D=null,isSuper=false;
 let me=null,isAdmin=false,leaveP=null,joinedTeam=-1,pendingCall=null,armed=null,raf=false,dead=false,deleting=false,tickT=null;
 let fq='',fRoleF='',fSort='fvm',fMax=40,mtTeam=null,qtxt='',roleF='',showMax=60,packRole='rnd',lastBeep='',lastEnd='',expKey='',callsInit=false,procN={};
 const roseOpen=new Set();let roseInit=false;
@@ -484,7 +484,7 @@ async function enter(){
   {const lg=$('lgLogo'),src=cfg.league==='euro'?'logo-asta-euro.png':'logo-asta-seriea.png';if(lg.getAttribute('src')!==src)lg.src=src;lg.alt='Asta FantaHub '+(cfg.league==='euro'?'Euroleghe':'Serie A');lg.hidden=false}
   let pl,t0;
   try{[pl,t0]=await Promise.all([db.get(AR()+'/players'),db.get(AR()+'/teams')])}catch(e){msg("Impossibile leggere l'asta: "+e.message,true);return}
-  players=L.unpackPlayers(pl);teams=t0||{};
+  players=L.unpackPlayers(pl);teams=t0||{};plvSeen=cfg.plv||0;
   if(!players.length){msg("Il listone di quest'asta non è disponibile.",true);return}
   db.update(UA().slice(0,-1),{[id]:{a:isAdmin?1:0,ts:db.now()}}).catch(()=>{});
   me=deriveMe();
@@ -495,7 +495,7 @@ async function enter(){
   db.on(AR()+'/replies',r=>{replies=r||{};checkReply()});
   if(isAdmin)db.on(AR()+'/calls',onCalls);
   db.on(AR()+'/cfg',c=>{if(!c){if(!deleting)gone();return}cfg=L.normCfg(c);$('aSub').textContent=descr(cfg);
-    if(!isAdmin&&cfg.nPlayers&&players.length&&cfg.nPlayers!==players.length)db.get(AR()+'/players').then(pl=>{players=L.unpackPlayers(pl);changed()}).catch(()=>{});
+    if(!isAdmin&&((cfg.nPlayers&&players.length&&cfg.nPlayers!==players.length)||(cfg.plv&&cfg.plv!==plvSeen))){plvSeen=cfg.plv||0;db.get(AR()+'/players').then(pl=>{players=L.unpackPlayers(pl);changed()}).catch(()=>{})}
     changed()});
   tickT=setInterval(tick,250);
   bindUi();
@@ -792,21 +792,60 @@ function renderMine(){
 }
 function freeList(){
   const q=fq.trim().toLowerCase(),mant=cfg.mode==='mantra';
-  let l=D.free.filter(p=>(!fRoleF||p.r===fRoleF)&&(!q||(p.n+' '+p.t+' '+(p.c||'')).toLowerCase().includes(q)));
+  let l=D.free.filter(p=>(!fRoleF||(mant?L.mantraRoles(p).includes(fRoleF):p.r===fRoleF))&&(!q||(p.n+' '+p.t+' '+(p.c||'')).toLowerCase().includes(q)));
   const key={fvm:p=>fvOf(p),fm:p=>p.mf||0,mv:p=>p.mv||0,pv:p=>p.g||0}[fSort];
   l=l.sort(fSort==='n'?(a,b)=>a.n.localeCompare(b.n):(a,b)=>key(b)-key(a)||fvOf(b)-fvOf(a)||a.n.localeCompare(b.n));
   return l;
+}
+const packIds=()=>new Set(st&&st.pack&&st.pack.items?[].concat(...st.pack.items):[]);
+async function saveListone(list,msg){
+  try{
+    await db.set(AR()+'/players',L.packPlayers(list));
+    await db.update(AR()+'/cfg',{nPlayers:list.length,plv:Date.now()});
+    players=list;plvSeen=cfg.plv;changed();toast(msg);
+  }catch(e){toast('Operazione non riuscita: '+e.message,true)}
+}
+function delBtn(p){
+  const k='dp'+p.id,b=el('button',{class:'ib sm frdel'+(isArmC(k)?' armed':''),type:'button',title:'Togli dal listone','aria-label':'Togli '+p.n+' dal listone',
+    onclick:dbl(k,'Togliere '+p.n+' dal listone?',()=>{
+      if(st.phase!=='paused'){toast("Metti in pausa l'asta per modificare il listone.",true);return}
+      if(packIds().has(p.id)){toast(p.n+" è nel pacchetto in corso: non si può togliere.",true);return}
+      if(D.taken.has(p.id)){toast(p.n+' è già stato acquistato.',true);return}
+      saveListone(players.filter(x=>x.id!==p.id),p.n+' tolto dal listone.');
+    })});
+  setIco(b,'trash');return b;
+}
+async function reloadListone(file){
+  const m=$('fMsg');m.className='hint';m.textContent='Lettura in corso…';
+  let r;try{r=await readListoneFile(file)}catch(e){r={players:[],errors:[e.message],warnings:[]}}
+  if(r.errors.length||!r.players.length){m.className='hint err';m.textContent='✗ '+(r.errors[0]||'Il file non contiene giocatori.');return}
+  if(cfg.league==='euro'&&!r.players.some(p=>p.c)){m.className='hint err';m.textContent='✗ Per le Euroleghe il listone deve avere la colonna Nazione.';return}
+  const keep=new Set([...D.taken,...packIds()]),ids=new Set(r.players.map(p=>p.id)),old=new Map(players.map(p=>[p.id,p]));
+  const kept=[...keep].filter(i=>!ids.has(i)&&old.has(i)).map(i=>old.get(i));
+  const merged=[...r.players,...kept];
+  m.textContent='';
+  const go=el('button',{class:'btn go sm',type:'button',text:'Conferma: '+merged.length+' giocatori',
+    onclick:dbl('rl','Sostituire il listone con il nuovo file ('+merged.length+' giocatori)? Gli acquisti già fatti restano.',()=>{
+      if(st.phase!=='paused'){toast("Metti in pausa l'asta per modificare il listone.",true);return}
+      m.textContent='';saveListone(merged,'Listone aggiornato: '+merged.length+' giocatori.');
+    })});
+  m.append('File letto: '+r.players.length+' giocatori'+(kept.length?' (+'+kept.length+' già acquistati/in pacchetto non presenti nel file, mantenuti)':'')+'. ',go);
 }
 function renderFree(){
   const fm=useFm();
   const so=$('fSort'),opts=[['fvm',fvName()],...(fm?[['fm','Fantamedia (Fm)'],['mv','Media voto (Mv)']]:[]),['pv','Presenze (Pv)'],['n','Nome']];
   if(so.options.length!==opts.length){so.textContent='';opts.forEach(([v,t])=>so.append(el('option',{value:v,text:t})))}
   if(!opts.some(o=>o[0]===fSort))fSort='fvm';so.value=fSort;
-  const rf=$('fRole');
-  if(!rf.childElementCount){
-    [['Tutti',''],...L.ROLES.map(r=>[L.RNAME[r],r])].forEach(([t,v])=>rf.append(el('button',{type:'button','data-v':v,text:t,onclick:()=>{fRoleF=fRoleF===v?'':v;fMax=40;renderFree()}})));
+  const rf=$('fRole'),mantF=cfg.mode==='mantra';
+  if(rf.dataset.m!==cfg.mode){
+    rf.textContent='';rf.dataset.m=cfg.mode;fRoleF='';
+    [['Tutti',''],...(mantF?['Por','Dd','Ds','Dc','B','E','M','C','W','T','A','Pc'].map(r=>[r,r]):L.ROLES.map(r=>[r,r]))].forEach(([t,v])=>rf.append(el('button',{type:'button','data-v':v,text:t,onclick:()=>{fRoleF=fRoleF===v?'':v;fMax=40;renderFree()}})));
   }
   [...rf.children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===fRoleF)));
+  const canEd=isAdmin&&st.phase==='paused';
+  $('fAdm').hidden=!isAdmin;$('fReload').disabled=!canEd;
+  if(isAdmin&&!canEd&&!$('fMsg').firstChild)$('fMsg').textContent='Per modificare il listone metti in pausa l\'asta.';
+  if(canEd&&$('fMsg').textContent==="Per modificare il listone metti in pausa l'asta.")$('fMsg').textContent='';
   const l=freeList();$('freeCnt').textContent='('+l.length+' su '+D.free.length+')';
   const box=$('freeBody');box.textContent='';
   if(!l.length){box.append(el('div',{class:'empty',text:'Nessun giocatore libero con questi filtri.'}));return}
@@ -817,7 +856,8 @@ function renderFree(){
         fm?el('div',{class:'lo'},el('small',{text:'Mv'}),el('b',{text:f2(p.mv)})):null,
         fm?el('div',{class:'lo'},el('small',{text:'Fm'}),el('b',{text:f2(p.mf)})):null,
         el('div',{class:'lo'},el('small',{text:'Pv'}),el('b',{text:p.g||'–'})),
-        el('div',{},el('small',{text:fvName()}),el('b',{class:'main',text:fvOf(p)})))));
+        el('div',{},el('small',{text:fvName()}),el('b',{class:'main',text:fvOf(p)})),
+        canEd?delBtn(p):null)));
   });
   if(l.length>fMax)box.append(el('button',{class:'btn sm',text:'Mostra altri ('+(l.length-fMax)+')',onclick:()=>{fMax+=40;renderFree()}}));
 }
@@ -830,6 +870,11 @@ function renderRose(){
     const c=L.counts(ro);
     const sum=cfg.mode==='mantra'?ro.length+'/'+cfg.maxTot+' (min '+cfg.minTot+')':L.ROLES.map(r=>r+' '+c[r]+'/'+cfg.quota[r]).join(' · ');
     const body=el('div',{class:'rb'});
+    if(isAdmin&&st.phase==='paused'){
+      const tv=teams[t],k='rel'+t;
+      body.append(el('div',{class:'acct'},el('span',{text:tv?'Account: '+(tv.name||'—'):'Squadra libera: un partecipante può collegarsi'}),
+        tv?el('button',{class:'btn red sm'+(isArmC(k)?' armed':''),type:'button',text:isArmC(k)?'Conferma?':'Disassocia',onclick:dbl(k,'Disassociare l\'account da '+tn(t)+'? Un altro partecipante potrà collegarsi.',()=>releaseTeam(t))}):null));
+    }
     L.ROLES.forEach(r=>{
       const g=ro.filter(p=>p.r===r);if(!g.length)return;
       body.append(el('div',{class:'rg',text:L.RNAME[r].toUpperCase()}));
@@ -1125,6 +1170,8 @@ function bindUi(){
       }catch(e){toast('Operazione non riuscita: '+e.message,true)}
     })(ev);
   };
+  $('fReload').onclick=()=>{if(st.phase!=='paused')return toast("Metti in pausa l'asta per modificare il listone.",true);$('fFile').click()};
+  $('fFile').onchange=async()=>{const f=$('fFile').files[0];$('fFile').value='';if(f)await reloadListone(f)};
   $('impFile').onchange=async()=>{const f=$('impFile').files[0];$('impFile').value='';if(f)await importSituation(f)};
   $('btnExport0').onclick=exportCsv;$('bExport').onclick=exportCsv;$('histCsv').onclick=exportHistCsv;
   const delMsg=()=>"Eliminare definitivamente l'asta? Vengono cancellati configurazione, listone, rose e storico.";

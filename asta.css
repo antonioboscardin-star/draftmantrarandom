@@ -418,3 +418,7 @@ img.logo{width:34px;height:34px;display:block;flex:none;padding:0;border:0;backg
 .ttab .chev{margin-left:auto;color:var(--muted);transition:transform .15s}.ttab details[open] .chev{transform:rotate(180deg)}
 .ttab .sub{display:flex;flex-direction:column;gap:4px;margin:4px 0 6px 14px}
 .ttab .lgd .flag{width:22px;height:22px}
+
+.fadm{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px}
+.frow .frdel{margin-left:6px}.frow .st{display:flex;align-items:center;gap:10px}
+.acct{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0 8px;color:var(--muted);font-size:13px}
