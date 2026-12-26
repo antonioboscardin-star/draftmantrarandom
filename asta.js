@@ -419,6 +419,23 @@ async function setupCfg(drawId){
     try{listone=await readListoneFile(file)}catch(e){listone={players:[],errors:['Impossibile leggere il file: '+e.message],warnings:[]}}
     sync();
   };
+  let rose=null;
+  const roseInfo=(txt,cls)=>{const b=$('cRoseInfo');b.textContent='';if(txt)b.append(el('div',{class:cls||'ok',text:txt}))};
+  $('cRoseBtn').onclick=()=>$('cRose').click();
+  $('cRoseDel').onclick=()=>{rose=null;$('cRoseDel').hidden=true;roseInfo('');if(!dr){nI.readOnly=false}};
+  $('cRose').onchange=async()=>{
+    const file=$('cRose').files[0];$('cRose').value='';if(!file)return;
+    const text=await file.text(),r=L.roseTeams(text);
+    if(!r.names.length){roseInfo('✗ Nessuna squadra trovata nel file.','err');return}
+    if(r.names.length<2||r.names.length>20){roseInfo('✗ Le squadre nel file sono '+r.names.length+': devono essere tra 2 e 20.','err');return}
+    rose={text,names:r.names,rows:r.rows};
+    if(!dr){
+      nI.value=r.names.length;buildNames(r.names.length);
+      [...namesBox.querySelectorAll('input')].forEach((x,i)=>x.value=r.names[i]);renderOrd();refreshTrim();
+    }
+    $('cRoseDel').hidden=false;
+    roseInfo('✓ Rose lette: '+r.names.length+' squadre, '+r.rows+' giocatori già acquistati'+(dr?' (i nomi devono coincidere con quelli del sorteggio)':'. Nomi e numero squadre impostati dal file.'));
+  };
   $('cCreate').onclick=async()=>{
     const m=$('cMsg');m.className='msg';m.textContent='';
     const bad=t=>{m.className='msg err';m.textContent=t};
@@ -436,16 +453,22 @@ async function setupCfg(drawId){
     const c={name,owner:db.uid,ownerName:db.user.name,n,names,order:ord.slice(),mode,kind,league,...readRules('c'),nPlayers:pl.length,created:db.now()};
     if(drawId)c.draw=drawId;
     let e=checkRules(c,pl,null);if(e)return bad(e);
+    let roseRes=null;
+    if(rose){
+      roseRes=L.parseSituation(rose.text,c,pl);
+      if(roseRes.errors.length)return bad('Rose non valide: '+roseRes.errors.slice(0,3).join(' · ')+(roseRes.errors.length>3?' …':''));
+    }
     if($('cTrim').checked){
       const pct=getNum('cTrimPct',30);
       if(!(pct>=0&&pct<=300))return bad('La percentuale dei tagli deve essere tra 0 e 300.');
-      pl=L.trimPlan(pl,c,pct).kept;c.nPlayers=pl.length;c.trim=pct;
+      const tk=roseRes?new Set(roseRes.picks.flatMap(x=>x.ids)):undefined;
+      pl=L.trimPlan(pl,c,pct,tk).kept;c.nPlayers=pl.length;c.trim=pct;
       e=checkRules(c,pl,null);if(e)return bad(e);
     }
     $('cCreate').disabled=true;m.textContent='Creazione in corso…';
     id=rid(10);
     try{
-      await db.update(AR(),{cfg:clean(c),players:L.packPlayers(pl),state:{v:0,phase:'lobby'}});
+      await db.update(AR(),{cfg:clean(c),players:L.packPlayers(pl),state:{v:0,phase:'lobby'},...(roseRes&&roseRes.picks.length?{picks:L.importPicks(c,roseRes.picks,db.now())}:{})});
       await db.set(UA()+id,{a:1,ts:db.now()});
       location.hash='#/'+id;
     }catch(err){console.error(err);$('cCreate').disabled=false;bad('Creazione non riuscita: '+err.message+'. Controlla le regole Firebase.')}

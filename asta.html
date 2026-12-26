@@ -90,6 +90,13 @@
     <div id="cOrderBox"><p class="hint" id="cOrderH">Ordine di prima chiamata: usa le frecce per cambiarlo</p><ol class="chips ordlist" id="cOrder"></ol>
       <div class="actions"><button class="btn sm" id="cShuffle" type="button">Sorteggia di nuovo</button></div></div>
   </div>
+  <div class="panel" id="cRepair">
+    <h2>Asta di riparazione</h2>
+    <p class="hint">Hai già le rose in essere? Carica il CSV delle rose (quello di <b>Esporta CSV</b>: nome squadra, Id giocatore): nome e numero delle squadre vengono presi dal file e i giocatori risultano già acquistati. Per tenere l'ordine iniziale, scegli "Blocca l'ordine iniziale" nelle regole.</p>
+    <div class="actions"><button class="btn" id="cRoseBtn" type="button">Carica Rose (CSV)</button><button class="btn red sm" id="cRoseDel" type="button" hidden>Rimuovi rose</button></div>
+    <input type="file" id="cRose" accept=".csv,.txt" hidden>
+    <div id="cRoseInfo" class="info"></div>
+  </div>
   <div class="panel">
     <h2>Regole</h2>
     <div class="grid3">
@@ -136,7 +143,7 @@
     <div class="actions">
       <button class="btn go" id="btnStart">Avvia asta</button>
       <button class="btn" id="btnShuffle">Sorteggia ordine</button>
-      <button class="btn" id="btnImport">Carica situazione (CSV)</button>
+      <button class="btn" id="btnImport">Carica Rose (CSV)</button>
       <span class="inl trimlb"><button class="btn" id="btnTrim" type="button">Tagli automatici</button> eccedenza <input id="trimPct" type="number" min="0" max="300" value="30" aria-label="Eccedenza massima in percentuale"> %</span>
       <button class="btn" id="btnExport0">Esporta CSV</button>
       <button class="btn red" id="btnDel">Elimina asta</button>

@@ -301,6 +301,7 @@ export function buildCsv(cfg,D){
   for(let t=0;t<cfg.n;t++){
     const name=cfg.names[t]||('Squadra '+(t+1));
     for(const k of D.list)if(k.t===t)for(const id of k.ids){const p=D.byId.get(id);L.push([q(name),id,p?fvmOf(p,cfg.mode):''].join(','))}
+    if(!D.list.some(k=>k.t===t))L.push([q(name),'',''].join(','));
     L.push('$,$,$');
   }
   return L.join('\n')+'\n';
@@ -328,6 +329,7 @@ export function parseSituation(text,cfg,players){
     if(a.length<2){res.errors.push(ln+'formato non valido.');return}
     const t=idx.get(a[0].toLowerCase());
     if(t===undefined){res.errors.push(ln+'squadra "'+a[0]+'" non trovata.');return}
+    if(a[1]==='')return; // squadra senza giocatori: serve solo a dichiarare il nome
     const id=Number(a[1]);
     if(!Number.isInteger(id)){res.warnings.push(ln+'Id "'+a[1]+'" non numerico, ignorata.');return}
     const p=byId.get(id);
@@ -338,6 +340,17 @@ export function parseSituation(text,cfg,players){
   });
   if(!res.picks.length&&!res.errors.length)res.errors.push('Il file non contiene acquisti.');
   return res;
+}
+// Nomi delle squadre presenti in un CSV "Rose" (nell'ordine in cui compaiono) e numero di righe-giocatore
+export function roseTeams(text){
+  const names=[],seen=new Set();let rows=0;
+  parseCsvRows(text.replace(/^\uFEFF/,'')).forEach(r=>{
+    const a=r.map(x=>String(x).trim());
+    if(a.length<2||a[0]==='$'||!a[0])return;
+    const k=a[0].toLowerCase();if(!seen.has(k)){seen.add(k);names.push(a[0])}
+    if(a[1]!=='')rows++;
+  });
+  return{names,rows};
 }
 export function importPicks(cfg,list,now){
   const out={};list.forEach((x,i)=>{out[String(i+1).padStart(5,'0')]={t:x.t,ids:x.ids,r:0,ts:now,a:3,s:i+1}});return out;
