@@ -120,7 +120,7 @@ async function makeDb(){
 /* ================= Stato ================= */
 let plvSeen=0,db=null,id='',cfg=null,players=[],st=null,picks={},teams={},online={},replies={},D=null,isSuper=false;
 let me=null,isAdmin=false,leaveP=null,joinedTeam=-1,pendingCall=null,armed=null,raf=false,dead=false,deleting=false,tickT=null;
-let fq='',fRoleF='',fSort='fvm',fMax=40,mtTeam=null,qtxt='',roleF='',showMax=60,packRole='rnd',lastBeep='',lastEnd='',expKey='',callsInit=false,procN={};
+let lastPackNo=null,revealNo=0,revealAt=0,lastPickS=null,fxT=null,autoKey=-1,autoKey2=-1,fq='',fRoleF='',fSort='fvm',fMax=40,mtTeam=null,qtxt='',roleF='',showMax=60,packRole='rnd',lastBeep='',lastEnd='',expKey='',callsInit=false,procN={};
 const roseOpen=new Set();let roseInit=false;
 const AR=()=>'auctions/'+id,UA=()=>'users/'+db.uid+'/aste/';
 const tn=t=>((((teams[t]&&teams[t].label)||cfg.names[t])||'')+'').trim()||('Squadra '+(t+1));
@@ -512,9 +512,46 @@ const deriveMe=()=>{for(const [t,v] of Object.entries(teams||{}))if(v&&v.uid===d
 function changed(){
   if(dead||!st||!cfg)return;
   D=L.derive(cfg,players,picks);
+  fxCheck();
   const prev=me;me=deriveMe();
   if(prev&&!me)toast("L'admin ha liberato la tua squadra.",true);
   syncPresence();schedule();
+}
+const REV_STEP=n=>Math.min(0.3,2.4/n),REV_N=n=>1.5+n*REV_STEP(n)+0.5;
+function fxCheck(){
+  // nuovo pacchetto: carte coperte, poi girate una alla volta (solo se compare mentre si guarda, non al caricamento)
+  const pn=st&&st.pack?st.pack.no:0;
+  if(lastPackNo===null)lastPackNo=pn;
+  else if(pn&&pn!==lastPackNo){lastPackNo=pn;revealNo=pn;revealAt=Date.now();setTimeout(schedule,REV_N(st.pack.items.length)*1000+100)}
+  else if(!pn)lastPackNo=pn;
+  // draft: scelta fatta -> evidenza grafica per tutti
+  if(cfg.kind==='draft'){
+    const ls=D.list,last=ls[ls.length-1],s=last?(last.s||ls.length):0;
+    if(lastPickS===null)lastPickS=s;
+    else if(s>lastPickS){lastPickS=s;if(last&&db.now()-(last.ts||0)<20000)showPickFx(last)}
+    else lastPickS=s;
+  }
+}
+function showPickFx(k){
+  const pl=k.ids.map(i=>D.byId.get(i)).filter(Boolean);if(!pl.length)return;
+  const box=$('fxPick'),mineP=me&&me.team===k.t;
+  box.textContent='';
+  const conf=el('div',{class:'conf'});for(let i=0;i<18;i++)conf.append(el('i',{style:'--a:'+Math.round(i*20+Math.random()*14)+'deg;--d:'+(90+Math.round(Math.random()*70))+'px;--h:'+Math.round(Math.random()*360)}));
+  box.append(el('div',{class:'fxc'+(mineP?' mine':'')},conf,
+    el('div',{class:'fxwho',text:(mineP?'Hai scelto · ':'')+tn(k.t)+(k.a?' · assegnazione automatica':'')}),
+    pl.map(p=>el('div',{class:'fxpl'},roleBadge(p),crest(p.t,'md',p.c),
+      el('div',{class:'fxnb'},el('div',{class:'fxn',text:p.n}),el('div',{class:'fxs',text:p.t+(p.c?' · '+p.c:'')})),
+      el('div',{class:'fxv'},fvOf(p),el('small',{text:fvName()}))))));
+  box.hidden=false;box.classList.remove('go');void box.offsetWidth;box.classList.add('go');
+  clearTimeout(fxT);fxT=setTimeout(()=>{box.hidden=true},2800);
+  box.onclick=()=>{box.hidden=true};
+}
+function updateNextFx(){
+  const nx=$('fxNext'),on=st&&cfg&&cfg.kind==='pack'&&st.phase==='running'&&!st.pack&&st.nextAt;
+  if(!on){nx.hidden=true;return}
+  const n=Math.max(1,Math.ceil((st.nextAt-db.now())/1000)),b=$('fxNum');
+  if(b.textContent!==String(n)||nx.hidden){b.textContent=n;b.classList.remove('pulse');void b.offsetWidth;b.classList.add('pulse')}
+  nx.hidden=false;
 }
 function syncPresence(){
   const want=me?me.team:-1;if(want===joinedTeam)return;
@@ -685,6 +722,9 @@ function renderCall(){
         el('option',{value:'rnd',text:cfg.mode==='mantra'?'Tipo casuale (portieri / movimento)':'Ruolo casuale'}),roles.map(r=>el('option',{value:r,text:L.RNAME[r]})));
       sel.value=packRole;sel.onchange=()=>{packRole=sel.value};pc.append(sel);
       pc.append(el('button',{class:'btn go',text:'Estrai pacchetto',onclick:()=>extractPack()}));
+      const ac=el('input',{type:'checkbox',id:'autoPack'});ac.checked=!!cfg.autoPack;
+      ac.onchange=()=>db.update(AR()+'/cfg',{autoPack:ac.checked}).catch(e=>toast('Non riuscito: '+e.message,true));
+      pc.append(el('label',{class:'chk',title:"Dopo la fine di ogni giro, il pacchetto successivo viene estratto da solo dopo 3 secondi"},ac,' Estrazione automatica dopo 3 s'));
     }
   }
   $('drawArea').hidden=cfg.kind!=='draft';$('packArea').hidden=cfg.kind!=='pack';
@@ -740,17 +780,19 @@ function renderPack(mine){
   const ro=me?D.rosters[me.team]:[];
   const pickBy=new Map();D.list.forEach(k=>k.ids.forEach(i=>pickBy.set(i,k)));
   box.append(el('div',{class:'packhead'},el('b',{text:'Pacchetto'+(st.pack.role?' di '+L.PNAME[st.pack.role]:'')}),el('span',{text:st.pack.items.length+' scelte'})));
+  const nIt=st.pack.items.length,elapsed=(Date.now()-revealAt)/1000,rv=revealNo===st.pack.no&&elapsed<REV_N(nIt);
   st.pack.items.forEach((it,i)=>{
     const pl=it.map(x=>D.byId.get(x)).filter(Boolean),avail=L.itemAvail(it,D.taken);
     const by=!avail?pickBy.get(it[0]):null;
     const can=mine&&avail&&L.fits(cfg,ro,pl);
-    box.append(el('div',{class:'pcard'+(avail?'':' taken')+(it.length>1?' pair':'')},
+    box.append(el('div',{class:'pcard'+(avail?'':' taken')+(it.length>1?' pair':'')+(rv?' rv':''),style:rv?'--dd:'+(i*Math.min(0.06,0.6/nIt)-elapsed).toFixed(2)+'s;--df:'+(1.5+i*REV_STEP(nIt)-elapsed).toFixed(2)+'s':null},
+      rv?el('div',{class:'cv'},el('img',{src:'logo.png',alt:''})):null,
       it.length>1?el('div',{class:'tg',text:'COPPIA PORTIERI · 2 giocatori in un turno'}):null,
       el('div',{class:'pls'},pl.map(p=>el('div',{class:'pl'},roleBadge(p),crest(p.t,'md',p.c),
         el('div',{class:'nb'},el('div',{class:'n',text:p.n}),el('div',{class:'s tm'},el('span',{class:'tn',text:p.t}),
           p.c?el('span',{class:'lgn'},flag(p.c),el('span',{text:p.c})):null)),
         el('div',{class:'fv'},fvOf(p),el('small',{text:fvName()}))))),
-      by?el('div',{class:'by',text:'Preso da '+tn(by.t)}):(mine?callBtn('k'+i,it,can,it.length>1?'Pick coppia':'Pick'):null)));
+      by?el('div',{class:'by',text:'Preso da '+tn(by.t)}):(mine&&!rv?callBtn('k'+i,it,can,it.length>1?'Pick coppia':'Pick'):null)));
   });
 }
 
@@ -970,7 +1012,7 @@ function remaining(){
 }
 function updateClock(){
   if(!st||st.phase==='lobby')return;
-  const has=st.cur>=0&&(st.phase==='running'||st.phase==='paused'),ms=remaining();
+  const has=st.cur>=0&&(st.phase==='running'||st.phase==='paused'),secs0=(st.turnSecs||cfg.callSecs||30)*1000,ms=Math.min(remaining(),secs0);
   const txt=has?fmtT(ms):'--',low=st.phase==='running'&&has&&ms<=5000;
   const c=$('clock');c.textContent=txt;c.classList.toggle('low',low);c.classList.toggle('off',st.phase!=='running'||!has);
   const secs=(st.turnSecs||cfg.callSecs||30)*1000;
@@ -991,7 +1033,13 @@ function beep(n,long){
 }
 function tick(){
   if(dead||!st||!cfg||!D)return;
-  updateClock();
+  updateClock();updateNextFx();
+  if(isAdmin&&cfg.kind==='pack'&&st.phase==='running'&&!st.pack){
+    if(cfg.autoPack&&(st.packNo||0)>=1){
+      if(!st.nextAt&&autoKey!==st.v){autoKey=st.v;exclusive(async()=>{if(st.phase==='running'&&!st.pack&&!st.nextAt)await writeState({...st,v:st.v+1,nextAt:db.now()+3000})})}
+      else if(st.nextAt&&db.now()>=st.nextAt&&autoKey2!==st.v){autoKey2=st.v;extractPack()}
+    }else if(st.nextAt&&autoKey!==st.v){autoKey=st.v;exclusive(async()=>{const {nextAt,...s}=st;await writeState({...s,v:st.v+1})})}
+  }
   if(st.phase!=='running'||st.cur<0)return;
   const rem=remaining(),key=st.v+'-'+st.cur;
   if(me&&me.team===st.cur){
@@ -1064,6 +1112,7 @@ async function extractPack(){
     let ns=null,used='';
     for(const r of cand){ns=L.extractPack(cfg,st,D,db.now(),r,rnd);if(ns){used=r;break}}
     if(!ns){toast("Nessuna squadra può scegliere da questo pacchetto: cambia tipo o termina l'asta.",true);return}
+    delete ns.nextAt;if(ns.deadline)ns.deadline+=Math.round(REV_N(ns.pack.items.length)*1000); // il tempo di scelta parte a carte scoperte
     await writeState(ns);
     if(packRole==='rnd'&&used)toast('Estratto un pacchetto di '+L.PNAME[used]+'.');
   });
