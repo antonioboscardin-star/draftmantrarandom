@@ -45,8 +45,12 @@
 <!-- Accesso -->
 <section class="view" id="vLogin"><div class="panel login">
   <h2>Accedi per usare le aste</h2>
-  <p class="hint">Per creare un'asta o partecipare serve l'accesso con Google: così ritrovi le tue aste e la tua squadra da qualsiasi dispositivo. Il sorteggio resta libero, senza accesso.</p>
+  <p class="hint">Per creare un'asta serve l'accesso con Google; per partecipare puoi accedere con Google (ritrovi aste e squadra da qualsiasi dispositivo) oppure entrare come ospite dal link dell'asta. Il sorteggio resta libero, senza accesso.</p>
   <button class="btn go big" id="btnLogin" type="button"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M21.35 11.1H12v2.98h5.35c-.23 1.4-1.6 4.1-5.35 4.1a5.9 5.9 0 0 1 0-11.8c1.9 0 3.17.8 3.9 1.5l2.65-2.55A9.5 9.5 0 0 0 12 2.5a9.5 9.5 0 1 0 0 19c5.48 0 9.1-3.85 9.1-9.27 0-.62-.07-1.1-.15-1.13z"/></svg> Accedi con Google</button>
+  <p class="hint" id="loginNote"></p>
+  <div id="guestBox" hidden><div class="or"><span>oppure</span></div>
+    <button class="btn big" id="btnGuest" type="button">Entra senza account</button>
+    <p class="hint">Come ospite la tua squadra resta legata a <b>questo browser</b>: se cancelli i dati, usi la navigazione privata o cambi dispositivo la perdi (l'admin può riassegnartela). Per creare aste serve Google.</p></div>
   <p class="msg err" id="loginErr"></p>
   <p class="hint warn" id="loginWarn" hidden>Stai usando il browser interno di un'app (WhatsApp, Telegram, Instagram…): Google blocca l'accesso da qui. Apri questo link in Chrome o Safari.</p>
 </div></section>

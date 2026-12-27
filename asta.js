@@ -103,7 +103,7 @@ async function makeDb(){
     join:p=>{const me=D.push(r(p));
       const u=D.onValue(D.ref(db,'.info/connected'),s=>{if(s.val()){D.onDisconnect(me).remove().catch(()=>{});D.set(me,true).catch(()=>{})}});
       return()=>{u();D.remove(me).catch(()=>{})}}};
-  const setUser=u=>{api.uid=u?u.uid:'';api.user=u?{name:u.displayName||u.email||'Utente',photo:u.photoURL||'',email:u.email||''}:null};
+  const setUser=u=>{api.uid=u?u.uid:'';api.anon=!!(u&&u.isAnonymous);api.user=u?{name:u.isAnonymous?'Ospite':(u.displayName||u.email||'Utente'),photo:u.photoURL||'',email:u.email||''}:null};
   setUser(auth.currentUser);
   api.login=async()=>{
     const pr=new Au.GoogleAuthProvider();pr.setCustomParameters({prompt:'select_account'});
@@ -113,6 +113,7 @@ async function makeDb(){
       throw e;
     }
   };
+  api.guest=async()=>{setUser((await Au.signInAnonymously(auth)).user)};
   api.logout=()=>Au.signOut(auth);
   return api;
 }
@@ -140,17 +141,21 @@ const fmtDate=ts=>ts?new Date(ts).toLocaleDateString('it-IT',{day:'2-digit',mont
   bindStatic();
   if(!db.uid){showLogin();return}
   renderUser();
+  if(db.anon&&!/^#\/[A-Za-z0-9]{4,}$/.test(location.hash)||db.anon&&/^#\/(nuova|admin)/.test(location.hash)){showLogin('Per creare e gestire le aste serve l\'accesso con Google. Come ospite puoi solo partecipare a un\'asta aprendo il suo link.');return}
   try{isSuper=(await db.get('admins/'+db.uid))===true}catch(e){isSuper=false}
   await route();
 })();
 
-function showLogin(){
+function showLogin(note){
   $('aName').textContent='Asta';$('aSub').textContent='';
+  $('loginNote').textContent=note||'';
+  const code=(location.hash.match(/^#\/([A-Za-z0-9]{4,})$/)||[])[1];
+  $('guestBox').hidden=!code||/^(nuova|admin)$/i.test(code);
   $('loginWarn').hidden=!/FBAN|FBAV|Instagram|WhatsApp|Telegram|Line\/|MicroMessenger|; wv\)/i.test(navigator.userAgent);
   view('login');
 }
 function renderUser(){
-  $('userBox').hidden=false;$('uName').textContent=db.user.name;
+  $('userBox').hidden=false;$('uName').textContent=db.user.name;$('logout').hidden=!!db.anon;document.body.classList.toggle('guest',!!db.anon);
   const av=$('uAv');av.textContent='';
   if(db.user.photo)av.append(el('img',{src:db.user.photo,alt:'',referrerpolicy:'no-referrer'}));else av.textContent=(db.user.name||'?').trim().charAt(0).toUpperCase();
 }
@@ -486,7 +491,7 @@ async function enter(){
   try{[pl,t0]=await Promise.all([db.get(AR()+'/players'),db.get(AR()+'/teams')])}catch(e){msg("Impossibile leggere l'asta: "+e.message,true);return}
   players=L.unpackPlayers(pl);teams=t0||{};plvSeen=cfg.plv||0;
   if(!players.length){msg("Il listone di quest'asta non è disponibile.",true);return}
-  db.update(UA().slice(0,-1),{[id]:{a:isAdmin?1:0,ts:db.now()}}).catch(()=>{});
+  if(!db.anon)db.update(UA().slice(0,-1),{[id]:{a:isAdmin?1:0,ts:db.now()}}).catch(()=>{});
   me=deriveMe();
   db.on(AR()+'/state',s=>{st=L.normState(s);changed()});
   db.on(AR()+'/picks',p=>{picks=L.normPicks(p);changed()});
@@ -504,7 +509,7 @@ async function enter(){
 function gone(){
   if(dead)return;dead=true;clearInterval(tickT);
   if(leaveP){leaveP();leaveP=null}
-  db.remove(UA()+id).catch(()=>{});
+  if(!db.anon)db.remove(UA()+id).catch(()=>{});
   $('tools').style.display='none';
   msg("L'asta è stata eliminata dall'amministratore.",true);
 }
@@ -1226,6 +1231,11 @@ function bindStatic(){
     const e=$('loginErr');e.textContent='';
     try{await db.login();if(db.uid)location.reload()}
     catch(err){e.textContent=({'auth/popup-closed-by-user':'Accesso annullato.','auth/cancelled-popup-request':'Accesso annullato.','auth/unauthorized-domain':'Dominio non autorizzato: aggiungilo in Firebase → Authentication → Impostazioni → Domini autorizzati.','auth/operation-not-allowed':'Accesso Google non abilitato in Firebase → Authentication → Metodo di accesso.'})[err.code]||('Accesso non riuscito: '+(err.message||err))}
+  };
+  $('btnGuest').onclick=async()=>{
+    const e=$('loginErr');e.textContent='';
+    try{await db.guest();location.reload()}
+    catch(err){e.textContent=err.code==='auth/operation-not-allowed'||err.code==='auth/admin-restricted-operation'?"L'ingresso come ospite non è abilitato: l'amministratore deve attivare l'accesso Anonimo in Firebase → Authentication.":'Accesso non riuscito: '+(err.message||err.code)}
   };
   $('logout').onclick=async()=>{try{await db.logout()}catch(e){}location.hash='#/';location.reload()};
   const go=()=>{

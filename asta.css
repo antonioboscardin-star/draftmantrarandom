@@ -466,3 +466,6 @@ img.logo{width:34px;height:34px;display:block;flex:none;padding:0;border:0;backg
 .fxn-in b.pulse{animation:numPulse .9s ease-out both}
 @keyframes numPulse{0%{transform:scale(1.7);opacity:0}30%{opacity:1}100%{transform:scale(1);opacity:1}}
 @media (max-width:999px){.fxpick{top:70px}.fxn{font-size:22px}.fxv{font-size:26px}.pcard .cv img{width:30px;height:30px}.fxn-in b{font-size:110px}}
+
+.or{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;margin:14px 0}.or:before,.or:after{content:'';flex:1;height:1px;background:var(--line2)}
+body.guest #toHome,body.guest a[href*="#/\"]{}
