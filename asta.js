@@ -479,7 +479,7 @@ async function setupCfg(drawId){
 /* ================= Ingresso nell'asta ================= */
 async function enter(){
   isAdmin=cfg.owner===db.uid;document.body.classList.toggle('admin',isAdmin);
-  $('aName').textContent=cfg.name;$('aSub').textContent=descr(cfg);document.title=cfg.name+' – Asta FantaHub';
+  $('aName').textContent=cfg.name;$('aSub').textContent=descr(cfg);document.title='FANTAHUB - ASTA';
   if(cfg.draw)$('drawLink').href='index.html#/guarda/'+cfg.draw;
   {const lg=$('lgLogo'),src=cfg.league==='euro'?'logo-asta-euro.png':'logo-asta-seriea.png';if(lg.getAttribute('src')!==src)lg.src=src;lg.alt='Asta FantaHub '+(cfg.league==='euro'?'Euroleghe':'Serie A');lg.hidden=false}
   let pl,t0;
