@@ -428,3 +428,5 @@ img.logo{width:34px;height:34px;display:block;flex:none;padding:0;border:0;backg
 .mini.ed,.mini.ok{padding:0 6px;min-width:22px}
 .setcur{margin-left:auto;width:28px;height:28px;min-width:28px}
 #orderRow li .setcur{opacity:.8}
+
+.mvs{display:inline-flex;gap:2px;margin-left:auto}.mvs+.setcur{margin-left:4px}.mini.mv{padding:0 6px;min-width:24px;height:26px}.mini.mv:disabled{opacity:.3}

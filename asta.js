@@ -606,6 +606,19 @@ function renderLobby(){
     (me?'':' · scegli anche tu la tua squadra');
 }
 function renderRun(){renderStatus();renderCall();renderRose();renderMine();renderFree();renderHist();updateClock()}
+function moveBtns(t,list){
+  const i=list.indexOf(t),mk=(txt,dir,ok,tt)=>el('button',{class:'mini mv',type:'button',text:txt,title:tt,'aria-label':tt+' '+tn(t),disabled:!ok,
+    onclick:()=>exclusive(async()=>{
+      if(st.phase!=='paused')return;
+      const nx=L.moveTeam(st,t,dir);if(nx===st)return;
+      if(cfg.lockOrder){ // con l'ordine bloccato vale anche per i giri successivi
+        const o=cfg.order.slice(),other=nx.order.find((x,k)=>x!==st.order[k]&&x!==t),a=o.indexOf(t),b=o.indexOf(other);
+        if(a>=0&&b>=0){[o[a],o[b]]=[o[b],o[a]];await db.update(AR()+'/cfg',{order:o})}
+      }
+      await writeState(nx);
+    })});
+  return el('span',{class:'mvs'},mk('↑',-1,i>0,'Sposta su'),mk('↓',1,i<list.length-1,'Sposta giù'));
+}
 function setTurnBtn(t){
   const k='turn'+t,b=el('button',{class:'ib sm setcur'+(isArmC(k)?' armed':''),type:'button',title:'Dai la chiamata a questa squadra','aria-label':'Chiama ora: '+tn(t),
     onclick:dbl(k,'Dare ora la chiamata a '+tn(t)+'?',()=>exclusive(async()=>{if((st.phase==='running'||st.phase==='paused')&&st.cur>=0&&st.cur!==t)await writeState(L.setTurn(cfg,st,t,db.now()))}))});
@@ -634,6 +647,7 @@ function renderStatus(){
     const dn=running&&st.done.includes(t);
     const cls=(st.cur===t&&running?'cur ':'')+(dn?'done ':'')+(me&&me.team===t?'me ':'')+(vis.has(t)?'':'hid');
     row.append(el('li',{class:cls.trim(),title:dn?'Ha già chiamato: posizione prevista nel prossimo giro':''},el('span',{class:'no',text:i+1}),el('i',{class:'dot'+(isOn(t)?'':' off')}),el('span',{class:'nm',text:tn(t)}),el('small',{text:L.teamValue(cfg,D.rosters[t])}),
+      isAdmin&&paused&&!dn&&st.cur!==t?moveBtns(t,pend.filter(x=>x!==st.cur)):null,
       isAdmin&&running&&st.cur>=0&&st.cur!==t?setTurnBtn(t):null));
     if(running&&nxt.length&&pend.length&&i===pend.length-1)row.append(el('li',{class:'sepn',text:'Già chiamato · ordine del prossimo giro'}));
   });

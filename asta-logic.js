@@ -247,6 +247,14 @@ export function setTurn(cfg,st,team,now){
   const secs=st.turnSecs||cfg.callSecs,base={...st,v:st.v+1,done:st.done.filter(x=>x!==team),cur:team,turnSecs:secs};
   return st.phase==='paused'?{...base,remain:secs*1000,deadline:0}:{...base,remain:0,deadline:now+secs*1000};
 }
+// l'admin sposta una squadra ancora da chiamare su/giù nell'ordine del giro in corso (la squadra di turno resta ferma)
+export function moveTeam(st,team,dir){
+  const o=st.order.slice(),pend=o.filter(t=>!st.done.includes(t)&&t!==st.cur);
+  const i=pend.indexOf(team),j=i+dir;
+  if(i<0||j<0||j>=pend.length)return st;
+  const a=o.indexOf(team),b=o.indexOf(pend[j]);[o[a],o[b]]=[o[b],o[a]];
+  return{...st,v:st.v+1,order:o};
+}
 export const pause=(st,now)=>({...st,v:st.v+1,phase:'paused',remain:Math.max(0,st.deadline-now),deadline:0});
 export function resume(cfg,st,players,picks,now){
   if(st.cur>=0)return{...st,v:st.v+1,phase:'running',deadline:now+(st.remain||(st.turnSecs||cfg.callSecs)*1000),remain:0};
