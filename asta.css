@@ -482,3 +482,10 @@ body.guest .gonly{display:none}
 .hbt[hidden]{display:none!important}
 
 .trim .xr span{min-width:0;overflow-wrap:anywhere}
+
+.joinrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.joinrow input{flex:1 1 180px;min-width:0}
+
+.alertbar{position:sticky;top:0;z-index:60;display:flex;flex-direction:column;gap:1px}
+.alertbar[hidden]{display:none}
+.alertbar .al{padding:8px 16px;font-size:14px;font-weight:700;text-align:center}
+.alertbar .al.bad{background:#b3261e;color:#fff}.alertbar .al.warn{background:#f2b705;color:#1b1500}

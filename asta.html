@@ -20,11 +20,13 @@
   </nav>
 </header>
 
+<div class="alertbar" id="alertBar" role="status" aria-live="polite" hidden></div>
 <main class="wrap">
 <div class="titlebar" id="titlebar">
   <div class="tt"><h1 id="aName">Asta</h1><p class="sub" id="aSub"></p></div>
   <img class="lgLogo" id="lgLogo" alt="" hidden>
   <div class="tools" id="tools">
+    <button class="ib" id="bNotif" data-ico="bell" title="Avvisi «tocca a te»: attivi" aria-label="Avvisi tocca a te" hidden></button>
     <button class="ib" id="bLink" data-ico="link" title="Copia il link di accesso all'asta" aria-label="Copia il link di accesso all'asta"></button>
     <button class="ib adm" id="bPause" data-ico="pause" title="Pausa" aria-label="Pausa"></button>
     <button class="ib adm" id="bPass" data-ico="skip" title="Passa turno" aria-label="Passa turno"></button>
@@ -44,13 +46,17 @@
 
 <!-- Accesso -->
 <section class="view" id="vLogin"><div class="panel login">
-  <h2>Accedi per usare le aste</h2>
-  <p class="hint">Per creare un'asta serve l'accesso con Google; per partecipare puoi accedere con Google (ritrovi aste e squadra da qualsiasi dispositivo) oppure entrare come ospite dal link dell'asta. Il sorteggio resta libero, senza accesso.</p>
-  <button class="btn go big" id="btnLogin" type="button"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M21.35 11.1H12v2.98h5.35c-.23 1.4-1.6 4.1-5.35 4.1a5.9 5.9 0 0 1 0-11.8c1.9 0 3.17.8 3.9 1.5l2.65-2.55A9.5 9.5 0 0 0 12 2.5a9.5 9.5 0 1 0 0 19c5.48 0 9.1-3.85 9.1-9.27 0-.62-.07-1.1-.15-1.13z"/></svg> Accedi con Google</button>
+  <h2>Entra nell'asta</h2>
+  <p class="hint">Accedi con account Google per creare e gestire le tue aste. Per partecipare basta il codice o il link che ti fornisce l'admin.</p>
+  <button class="btn go big" id="btnLogin" type="button"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M21.35 11.1H12v2.98h5.35c-.23 1.4-1.6 4.1-5.35 4.1a5.9 5.9 0 0 1 0-11.8c1.9 0 3.17.8 3.9 1.5l2.65-2.55A9.5 9.5 0 0 0 12 2.5a9.5 9.5 0 1 0 0 19c5.48 0 9.1-3.85 9.1-9.27 0-.62-.07-1.1-.15-1.13z"/></svg> Accedi con account Google</button>
   <p class="hint" id="loginNote"></p>
   <div id="guestBox" hidden><div class="or"><span>oppure</span></div>
-    <button class="btn big" id="btnGuest" type="button">Entra senza account</button>
-    <p class="hint">Come ospite la tua squadra resta legata a <b>questo browser</b>: se cancelli i dati, usi la navigazione privata o cambi dispositivo la perdi (l'admin può riassegnartela). Per creare aste serve Google.</p></div>
+    <div id="guestLink"><button class="btn big" id="btnGuest" type="button">Entra senza account</button></div>
+    <div id="guestCode" hidden>
+      <label class="inl" for="guestCodeIn"><span>Partecipi a un'asta?</span></label>
+      <div class="joinrow"><input id="guestCodeIn" type="text" placeholder="Codice o link dell'asta" autocomplete="off" autocapitalize="characters" aria-label="Codice o link dell'asta"><button class="btn big" id="btnGuestCode" type="button">Entra come ospite</button></div>
+    </div>
+    <p class="hint">Come ospite la squadra resta legata a <b>questo browser</b>. Se cambi dispositivo o cancelli i dati la perdi, ma l'admin può riassegnartela.</p></div>
   <p class="msg err" id="loginErr"></p>
   <p class="hint warn" id="loginWarn" hidden>Stai usando il browser interno di un'app (WhatsApp, Telegram, Instagram…): Google blocca l'accesso da qui. Apri questo link in Chrome o Safari.</p>
 </div></section>
@@ -138,7 +144,7 @@
   <div class="panel adm" id="shareBox">
     <h2>Invita i partecipanti</h2>
     <div class="share"><input id="shLink" readonly aria-label="Link da condividere"><button class="btn go" id="shCopy">Copia link</button></div>
-    <p class="hint">Codice asta: <b id="shCode"></b> — chi apre il link accede con Google e sceglie la propria squadra.</p>
+    <p class="hint">Codice asta: <b id="shCode"></b> — chi apre il link entra (con account Google o come ospite) e sceglie la propria squadra.</p>
   </div>
   <div class="panel">
     <h2>Squadre collegate <span class="chip" id="lbCount"></span></h2>

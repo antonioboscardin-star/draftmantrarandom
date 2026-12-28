@@ -48,6 +48,8 @@ const ICONS={
   download:'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
   upload:'<path d="M12 16V5M7 9l5-5 5 5M5 20h14"/>',
   reset:'<path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4.5h4.5"/>',
+  bell:'<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 21h4"/>',
+  bellOff:'<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 21h4M4 4l16 16"/>',
   trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>'
 };
 function setIco(b,name,title){
@@ -116,13 +118,15 @@ async function makeDb(){
     }
   };
   api.guest=async()=>{setUser((await Au.signInAnonymously(auth)).user)};
+  api.guestDrop=async()=>{try{await auth.currentUser.delete()}catch(e){try{await Au.signOut(auth)}catch(_){}}setUser(null)};  // ospite creato per un codice non valido: si elimina
   api.logout=()=>Au.signOut(auth);
   return api;
 }
 
 /* ================= Stato ================= */
 let plvSeen=0,db=null,id='',cfg=null,players=[],st=null,picks={},teams={},online={},replies={},D=null,isSuper=false;
-let ext={},me=null,isAdmin=false,leaveP=null,joinedTeam=-1,pendingCall=null,armed=null,raf=false,dead=false,deleting=false,tickT=null;
+let onlineLoaded=false,connOff=0,admOffSince=0,admShown=false,offSince={},offShown={},alertT=0,wl=null,wlWarned=false,wlNext=0,leaveAdm=null,lastTurnKey='',turnInit=false,titleT=null,notifOn=(()=>{try{return localStorage.getItem('astaNotif')!=='0'}catch(e){return true}})(),
+  ext={},me=null,isAdmin=false,leaveP=null,joinedTeam=-1,pendingCall=null,armed=null,raf=false,dead=false,deleting=false,tickT=null;
 let lastPackNo=null,revealNo=0,revealAt=0,lastPickS=null,fxT=null,autoKey=-1,autoKey2=-1,fq='',fRoleF='',fSort='fvm',fMax=40,mtTeam=null,qtxt='',roleF='',showMax=60,packRole='rnd',lastBeep='',lastEnd='',expKey='',callsInit=false,procN={};
 const roseOpen=new Set();let roseInit=false;
 const AR=()=>'auctions/'+id,UA=()=>'users/'+db.uid+'/aste/';
@@ -143,7 +147,7 @@ const fmtDate=ts=>ts?new Date(ts).toLocaleDateString('it-IT',{day:'2-digit',mont
   bindStatic();
   if(!db.uid){showLogin();return}
   renderUser();
-  if(db.anon&&/^#\/(nuova|admin)/.test(location.hash)){showLogin('Per creare e gestire le aste serve l\'accesso con Google. Come ospite puoi solo partecipare alle aste aprendo il loro link.');return}
+  if(db.anon&&/^#\/(nuova|admin)/.test(location.hash)){showLogin('Per creare e gestire le aste serve l\'accesso con account Google. Come ospite puoi solo partecipare alle aste aprendo il loro link.');return}
   try{isSuper=(await db.get('admins/'+db.uid))===true}catch(e){isSuper=false}
   await route();
 })();
@@ -152,7 +156,8 @@ function showLogin(note){
   $('aName').textContent='Asta';$('aSub').textContent='';
   $('loginNote').textContent=note||'';
   const code=(location.hash.match(/^#\/([A-Za-z0-9]{4,})$/)||[])[1];
-  $('guestBox').hidden=!code||/^(nuova|admin)$/i.test(code);
+  const adm=/^(nuova|admin)$/i.test(code||'');
+  $('guestBox').hidden=adm;$('guestLink').hidden=!code;$('guestCode').hidden=!!code;
   $('loginWarn').hidden=!/FBAN|FBAV|Instagram|WhatsApp|Telegram|Line\/|MicroMessenger|; wv\)/i.test(navigator.userAgent);
   view('login');
 }
@@ -531,7 +536,9 @@ async function enter(){
   db.on(AR()+'/state',s=>{st=L.normState(s);changed()});
   db.on(AR()+'/picks',p=>{picks=L.normPicks(p);changed()});
   db.on(AR()+'/teams',t=>{teams=t||{};changed()});
-  db.on(AR()+'/online',o=>{online=o||{};changed()});
+  db.on(AR()+'/online',o=>{online=o||{};onlineLoaded=true;changed()});
+  if(isAdmin)leaveAdm=db.join(AR()+'/online/adm');   // l'admin risulta collegato finché la pagina è aperta
+  db.on('.info/connected',v=>{if(v===false){if(!connOff)connOff=Date.now()}else connOff=0});
   db.on(AR()+'/replies',r=>{replies=r||{};checkReply()});
   if(cfg.kind==='pack')db.on(AR()+'/ext',e=>{const o={};if(Array.isArray(e))e.forEach((v,i)=>{if(v)o[i]=v});else Object.entries(e||{}).forEach(([k,v])=>{o[k]=v});ext=o;changed()});
   if(isAdmin)db.on(AR()+'/calls',onCalls);
@@ -545,6 +552,8 @@ async function enter(){
 function gone(){
   if(dead)return;dead=true;clearInterval(tickT);
   if(leaveP){leaveP();leaveP=null}
+  if(leaveAdm){leaveAdm();leaveAdm=null}
+  releaseWake();
   db.remove(UA()+id).catch(()=>{});
   $('tools').style.display='none';
   msg("L'asta è stata eliminata dall'amministratore.",true);
@@ -556,7 +565,9 @@ function changed(){
   fxCheck();
   const prev=me;me=deriveMe();
   if(prev&&!me)toast("L'admin ha liberato la tua squadra.",true);
-  syncPresence();schedule();
+  syncPresence();turnCheck();
+  {const nb=$('bNotif');nb.hidden=!me;setIco(nb,notifOn?'bell':'bellOff',notifOn?'Avvisi «tocca a te»: attivi':'Avvisi «tocca a te»: disattivati')}
+  schedule();
 }
 const REV_STEP=n=>Math.min(0.3,2.4/n),REV_N=n=>1.5+n*REV_STEP(n)+0.5;
 function fxCheck(){
@@ -600,6 +611,103 @@ function syncPresence(){
   if(want>=0)leaveP=db.join(AR()+'/online/'+want);
 }
 const schedule=()=>{if(raf)return;raf=true;requestAnimationFrame(()=>{raf=false;render()})};
+
+
+/* ================= Avvisi: collegamento, schermo acceso, «tocca a te» ================= */
+const BASE_TITLE='FANTAHUB - ASTA';
+async function wakeOn(){
+  if(!isAdmin||dead||wl)return;
+  if(!('wakeLock' in navigator)){
+    if(!wlWarned){wlWarned=true;toast("Questo browser non può tenere lo schermo acceso: non bloccare il dispositivo finché l'asta è in corso.",true)}
+    return;
+  }
+  try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}catch(e){wl=null}
+}
+function releaseWake(){try{wl&&wl.release()}catch(e){}wl=null}
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible'){wlNext=0;stopTitle()}
+});
+function stopTitle(){if(titleT){clearInterval(titleT);titleT=null}document.title=BASE_TITLE}
+function flashTitle(){
+  stopTitle();let on=false;
+  titleT=setInterval(()=>{if(!document.hidden){stopTitle();return}on=!on;document.title=on?'🔔 TOCCA A TE!':BASE_TITLE},900);
+}
+function turnCheck(){
+  if(me&&st&&st.phase==='running'&&st.cur===me.team){
+    const key=[st.packNo||0,st.round,st.tn,st.cur].join(':');
+    if(key!==lastTurnKey){
+      lastTurnKey=key;
+      if(turnInit)notifyTurn();
+    }
+    turnInit=true;
+  }else{
+    turnInit=true;
+    if(titleT&&(!me||!st||st.cur!==me.team))stopTitle();
+  }
+}
+function notifyTurn(){
+  const secs=Math.max(1,Math.round(remaining()/1000));
+  toast('Tocca a te! Hai '+secs+' secondi.');
+  if(!notifOn)return;
+  beep(2);
+  if(document.hidden){
+    flashTitle();
+    try{
+      if('Notification' in window&&Notification.permission==='granted'){
+        const n=new Notification('Tocca a te!',{body:cfg.name+' · '+tn(me.team)+': hai '+secs+' secondi per chiamare.',tag:'asta-turn',icon:'favicon.png'});
+        n.onclick=()=>{try{window.focus();n.close()}catch(e){}};
+      }
+    }catch(e){}
+  }
+}
+async function toggleNotif(){
+  notifOn=!notifOn;
+  try{localStorage.setItem('astaNotif',notifOn?'1':'0')}catch(e){}
+  if(notifOn){
+    unlock();
+    try{if('Notification' in window&&Notification.permission==='default')await Notification.requestPermission()}catch(e){}
+    const p='Notification' in window?Notification.permission:'unsupported';
+    toast(p==='granted'?'Avvisi «tocca a te» attivi (anche con la scheda in background).':'Avvisi «tocca a te» attivi: suono, vibrazione e titolo della scheda'+(p==='denied'?' (notifiche di sistema bloccate dal browser).':'.'));
+  }else{stopTitle();toast('Avvisi «tocca a te» disattivati.')}
+  changed();
+}
+// barra con collegamenti mancanti: admin offline, squadre scollegate, connessione propria
+function alertCheck(){
+  const bar=$('alertBar');if(!bar||!st||!cfg)return;
+  const now=Date.now(),lines=[];
+  const live=st.phase==='running'&&onlineLoaded;
+  if(connOff&&now-connOff>6000)lines.push(['bad','Sei offline: riconnessione in corso…'+(isAdmin?" L'asta è ferma finché non torni online.":'')]);
+  let admDown=false;
+  if(live&&!isAdmin){
+    const on=!!online&&!!online.adm&&Object.keys(online.adm).length>0;
+    if(on){if(admShown)toast("L'admin è tornato online.");admOffSince=0;admShown=false}
+    else{
+      if(!admOffSince)admOffSince=now;
+      if(now-admOffSince>8000){admDown=true;if(!admShown){admShown=true;toast("L'admin non è collegato: l'asta è ferma.",true)}lines.push(['bad',"L'admin non è collegato: l'asta resta ferma finché non torna."])}
+    }
+  }else{admOffSince=0;admShown=false}
+  const off=[];
+  if(live&&!connOff)for(let t=0;t<cfg.n;t++){
+    if(!teams[t]||(me&&me.team===t))continue;
+    if(admDown&&teams[t].uid===cfg.owner)continue;   // la squadra dell'admin è già coperta dall'avviso sull'admin
+    if(isOn(t)){
+      if(offShown[t])toast(tn(t)+' è tornato online.');
+      delete offSince[t];delete offShown[t];continue;
+    }
+    if(!offSince[t])offSince[t]=now;
+    if(now-offSince[t]>8000){
+      if(!offShown[t]){offShown[t]=true;toast(tn(t)+' si è scollegato.',true)}
+      off.push(tn(t));
+    }
+  }
+  else{offSince={};offShown={}}
+  if(off.length)lines.push(['warn',(off.length>1?'Squadre scollegate: ':'Squadra scollegata: ')+off.join(', ')+'.']);
+  const key=lines.map(l=>l[0]+l[1]).join('|');
+  if(bar.dataset.k===key)return;
+  bar.dataset.k=key;bar.textContent='';
+  lines.forEach(([c,t])=>bar.append(el('div',{class:'al '+c,text:t})));
+  bar.hidden=!lines.length;
+}
 
 /* ================= Squadre ================= */
 async function saveOrder(o){
@@ -1079,6 +1187,7 @@ function beep(n,long){
 function tick(){
   if(dead||!st||!cfg||!D)return;
   updateClock();updateNextFx();
+  if(++alertT%4===0){alertCheck();if(isAdmin&&(st.phase==='running'||st.phase==='paused')&&!wl&&Date.now()>=wlNext){wlNext=Date.now()+5000;wakeOn()}else if(isAdmin&&st.phase==='done')releaseWake()}
   if(isAdmin&&cfg.kind==='pack'&&st.phase==='running'&&!st.pack){
     if(cfg.autoPack&&(st.packNo||0)>=1){
       if(!st.nextAt&&autoKey!==st.v){autoKey=st.v;exclusive(async()=>{if(st.phase==='running'&&!st.pack&&!st.nextAt)await writeState({...st,v:st.v+1,nextAt:db.now()+3000})})}
@@ -1240,7 +1349,7 @@ function exportCsv(){
 }
 async function copyLink(){
   const url=location.href.split('#')[0]+'#/'+id;
-  try{await navigator.clipboard.writeText(url);toast("Link copiato: chi lo apre accede con Google e sceglie la squadra.")}
+  try{await navigator.clipboard.writeText(url);toast("Link copiato: chi lo apre entra (con account Google o come ospite) e sceglie la squadra.")}
   catch(e){
     const ta=el('textarea',{style:'position:fixed;opacity:0',readonly:true});ta.value=url;document.body.append(ta);ta.select();
     let ok=false;try{ok=document.execCommand('copy')}catch(_){}ta.remove();
@@ -1280,6 +1389,20 @@ function bindStatic(){
     try{await db.guest();location.reload()}
     catch(err){e.textContent=err.code==='auth/operation-not-allowed'||err.code==='auth/admin-restricted-operation'?"L'ingresso come ospite non è abilitato: l'amministratore deve attivare l'accesso Anonimo in Firebase → Authentication.":'Accesso non riuscito: '+(err.message||err.code)}
   };
+  const guestGo=async()=>{
+    const e=$('loginErr');e.textContent='';
+    const v=$('guestCodeIn').value.trim(),m=v.match(/#\/([^/\s?]+)/),code=(m?m[1]:v).replace(/[^A-Za-z0-9]/g,'').toUpperCase();
+    if(!code||/^(NUOVA|ADMIN)$/.test(code)){e.textContent="Inserisci il codice o il link dell'asta.";return}
+    const bt=$('btnGuestCode');bt.disabled=true;
+    try{
+      try{await db.guest()}catch(err){e.textContent=err.code==='auth/operation-not-allowed'||err.code==='auth/admin-restricted-operation'?"L'ingresso come ospite non è abilitato: l'amministratore deve attivare l'accesso Anonimo in Firebase → Authentication.":'Accesso non riuscito: '+(err.message||err.code);return}
+      let ok=false;try{ok=!!(await db.get('auctions/'+code+'/cfg'))}catch(err){}
+      if(!ok){await db.guestDrop();e.textContent='Nessuna asta con questo codice: controlla di averlo copiato bene.';return}
+      location.hash='#/'+code;location.reload();
+    }finally{bt.disabled=false}
+  };
+  $('btnGuestCode').onclick=guestGo;$('guestCodeIn').onkeydown=ev=>{if(ev.key==='Enter')guestGo()};
+  $('bNotif').onclick=toggleNotif;
   $('logout').onclick=async()=>{try{await db.logout()}catch(e){}location.hash='#/';location.reload()};
   const go=()=>{
     const v=$('joinCode').value.trim(),m=v.match(/#\/([^/\s?]+)/),code=(m?m[1]:v).replace(/[^A-Za-z0-9]/g,'').toUpperCase();
