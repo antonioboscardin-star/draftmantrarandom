@@ -525,7 +525,7 @@ export function trimPlan(players,cfg,pct,taken,keepIds){
     }
   }
   const kept=players.filter(p=>!removed.has(p.id));
-  return{kept,removed:players.filter(p=>removed.has(p.id)),cand,rows,pct};
+  return{kept,removed:players.filter(p=>removed.has(p.id)),cand,rows,pct,mode:cfg.mode};
 }
 
 /* ---------- Top 11 ---------- */

@@ -288,8 +288,8 @@ details.rcard summary small{display:block;color:var(--muted);font-weight:600;fon
 .trimtab .num{text-align:right}
 .trim details{margin-top:6px}
 .trim details summary{cursor:pointer;color:var(--accent,#38bdf8)}
-.trim .xl{max-height:220px;overflow:auto;font-size:13px;margin-top:6px;columns:2;column-gap:20px}
-@media(max-width:600px){.trim .xl{columns:1}}
+.trim .xl{display:flex;flex-direction:column;max-height:min(360px,55vh);overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;font-size:13px;margin-top:6px}
+
 label.chk,label.inl{display:inline-flex;flex-direction:row;align-items:center;gap:8px;margin:0}
 label.chk input{width:18px;height:18px;flex:none;margin:0}
 label.inl input{width:76px;margin:0}
@@ -480,3 +480,5 @@ body.guest .gonly{display:none}
 
 #fMsg:empty{display:none}#pFree .hhead{margin-bottom:8px}
 .hbt[hidden]{display:none!important}
+
+.trim .xr span{min-width:0;overflow-wrap:anywhere}

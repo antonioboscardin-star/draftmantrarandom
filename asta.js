@@ -363,14 +363,15 @@ function trimReport(box,plan,note,opt){
   if(plan.removed.length)box.append(el('div',{class:'ok',text:'✓ '+plan.removed.length+' giocatori esclusi, '+plan.kept.length+' nel listone.'+(note||'')}));
   const cand=plan.cand||plan.removed;
   if(cand.length){
+    const mt=plan.mode==='mantra',fv=p=>mt?p.fm:p.f,fl=mt?'FVM M':'FVM';
     const keep=(opt&&opt.keep)||new Set(),fin=new Set(plan.removed.map(p=>p.id));
     const forced=cand.filter(p=>!fin.has(p.id)).length;
     const d=el('details',{open:wasOpen||undefined},el('summary',{text:'Giocatori esclusi'+(forced?' · '+forced+' da tenere':'')+' — spunta "Tieni" per lasciarli nel listone'}),
-      el('div',{class:'xl'},cand.slice().sort((a,b)=>'PDCA'.indexOf(a.r)-'PDCA'.indexOf(b.r)||b.f-a.f||b.g-a.g).map(p=>{
+      el('div',{class:'xl'},cand.slice().sort((a,b)=>fv(b)-fv(a)||b.g-a.g||a.n.localeCompare(b.n)).map(p=>{
         const kept=!fin.has(p.id);
         const cb=el('input',{type:'checkbox',checked:kept||undefined,disabled:(opt&&opt.onChange)?undefined:true,'aria-label':'Tieni '+p.n,
           onchange:()=>{const ids=[p.id];if(p.r==='P'&&p.p)cand.forEach(q=>{if(q.r==='P'&&q.p===p.p&&q.id!==p.id)ids.push(q.id)});ids.forEach(i=>cb.checked?keep.add(i):keep.delete(i));opt.onChange()}});
-        return el('label',{class:'xr'+(kept?' kp':'')},cb,el('span',{text:' '+p.r+' · '+p.n+' ('+p.t+') · Pv '+p.g+' · FVM '+p.f}))})));
+        return el('label',{class:'xr'+(kept?' kp':'')},cb,el('span',{text:' '+p.r+' · '+p.n+' ('+p.t+') · Pv '+p.g+' · '+fl+' '+fv(p)}))})));
     box.append(d);
   }else box.append(el('div',{class:'hint',text:'Nessun giocatore da escludere con questi parametri.'}));
 }
