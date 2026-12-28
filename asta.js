@@ -46,6 +46,8 @@ const ICONS={
   clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   close:'<path d="M6 6l12 12M18 6L6 18"/>',
   download:'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
+  upload:'<path d="M12 16V5M7 9l5-5 5 5M5 20h14"/>',
+  reset:'<path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4.5h4.5"/>',
   trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>'
 };
 function setIco(b,name,title){
@@ -120,7 +122,7 @@ async function makeDb(){
 
 /* ================= Stato ================= */
 let plvSeen=0,db=null,id='',cfg=null,players=[],st=null,picks={},teams={},online={},replies={},D=null,isSuper=false;
-let me=null,isAdmin=false,leaveP=null,joinedTeam=-1,pendingCall=null,armed=null,raf=false,dead=false,deleting=false,tickT=null;
+let ext={},me=null,isAdmin=false,leaveP=null,joinedTeam=-1,pendingCall=null,armed=null,raf=false,dead=false,deleting=false,tickT=null;
 let lastPackNo=null,revealNo=0,revealAt=0,lastPickS=null,fxT=null,autoKey=-1,autoKey2=-1,fq='',fRoleF='',fSort='fvm',fMax=40,mtTeam=null,qtxt='',roleF='',showMax=60,packRole='rnd',lastBeep='',lastEnd='',expKey='',callsInit=false,procN={};
 const roseOpen=new Set();let roseInit=false;
 const AR=()=>'auctions/'+id,UA=()=>'users/'+db.uid+'/aste/';
@@ -141,7 +143,7 @@ const fmtDate=ts=>ts?new Date(ts).toLocaleDateString('it-IT',{day:'2-digit',mont
   bindStatic();
   if(!db.uid){showLogin();return}
   renderUser();
-  if(db.anon&&!/^#\/[A-Za-z0-9]{4,}$/.test(location.hash)||db.anon&&/^#\/(nuova|admin)/.test(location.hash)){showLogin('Per creare e gestire le aste serve l\'accesso con Google. Come ospite puoi solo partecipare a un\'asta aprendo il suo link.');return}
+  if(db.anon&&/^#\/(nuova|admin)/.test(location.hash)){showLogin('Per creare e gestire le aste serve l\'accesso con Google. Come ospite puoi solo partecipare alle aste aprendo il loro link.');return}
   try{isSuper=(await db.get('admins/'+db.uid))===true}catch(e){isSuper=false}
   await route();
 })();
@@ -173,7 +175,7 @@ async function route(){
 
 /* ================= Le mie aste ================= */
 async function home(){
-  $('aName').textContent='Le mie aste';$('aSub').textContent=db.user.name;
+  $('aName').textContent='Le mie aste';$('aSub').textContent=db.anon?'Ospite · solo su questo browser':db.user.name;
   $('superBox').hidden=!isSuper;view('home');
   const box=$('myList');box.textContent='';box.append(el('div',{class:'empty',text:'Caricamento…'}));
   let mine={};
@@ -184,7 +186,7 @@ async function home(){
   rows.filter(r=>!r.c&&!r.err).forEach(r=>db.remove(UA()+r.i).catch(()=>{}));
   const ok=rows.filter(r=>r.c).sort((a,b)=>(b.e&&b.e.ts||0)-(a.e&&a.e.ts||0));
   box.textContent='';
-  if(!ok.length)box.append(el('div',{class:'empty',text:"Non hai ancora aste. Creane una, oppure apri il link che ti ha mandato l'admin."}));
+  if(!ok.length)box.append(el('div',{class:'empty',text:db.anon?"Non hai ancora partecipato ad aste con questo browser: apri il link che ti ha mandato l'admin.":"Non hai ancora aste. Creane una, oppure apri il link che ti ha mandato l'admin."}));
   ok.forEach(r=>{
     const c=L.normCfg(r.c),mt=Object.entries(r.t||{}).find(([,v])=>v&&v.uid===db.uid);
     const chips=[];
@@ -289,8 +291,9 @@ const rulesHtml=p=>`
   <label>Tempo primo giro (s)<input id="${p}First" type="number" min="5" max="600" value="25"></label>
   <label>Tempo giri successivi (s)<input id="${p}Next" type="number" min="5" max="600" value="15"></label>
   <label>Giocatori per pacchetto<input id="${p}Size" type="number" min="2" max="60" value="8"></label>
-  <p class="hint">Alla scadenza viene assegnato il giocatore con FVM più alto del pacchetto. Minimo: numero di partecipanti.</p>
+  <p class="hint">Alla scadenza viene assegnato il giocatore con FVM più alto del pacchetto. Minimo: numero di partecipanti. Il valore proposto fa sì che ogni giocatore del listone venga estratto almeno una volta.</p>
 </div>
+<div class="only-pack"><p class="hint warn" id="${p}PackWarn" hidden></p></div>
 <div class="grid3">
   <label>Blocca l'ordine iniziale<select id="${p}Lock"><option value="0">No: ordine ricalcolato ogni giro</option><option value="1">Sì: sempre l'ordine iniziale</option></select></label>
   <p class="hint">Per le aste di riparazione: con "Sì" l'ordine di chiamata resta quello iniziale anche dopo il primo giro. Con "No" viene ricalcolato per FVM totale crescente.</p>
@@ -341,19 +344,37 @@ function checkRules(c,pl,ro){
   }
   return '';
 }
-function trimReport(box,plan,note){
+// avviso (non bloccante) se con questo pacchetto non tutti i giocatori verranno estratti almeno una volta
+function showPackWarn(box,chk){
+  if(!box)return;
+  if(!chk||!chk.warn.length){box.hidden=true;box.textContent='';return}
+  box.hidden=false;
+  box.textContent='⚠ Con questo numero di giocatori nel pacchetto non tutti i giocatori verranno estratti almeno una volta ('+
+    chk.warn.map(w=>w.label+': servono pacchetti da '+w.need+' per '+w.units+' '+(w.units===w.players?'giocatori':'unità')).join(' · ')+
+    '). Aumenta i giocatori nel pacchetto (consigliato: '+chk.suggested+') o riduci i giocatori nel listone.';
+}
+function trimReport(box,plan,note,opt){
+  const wasOpen=!!(box.querySelector('details')||{}).open;
   box.textContent='';
   if(!plan){return}
   const t=el('table',{class:'trimtab'},el('tr',{},el('th',{text:'Ruolo'}),el('th',{class:'num',text:'Nel listone'}),el('th',{class:'num',text:'Da comprare'}),el('th',{class:'num',text:'Restano'})));
   for(const r of plan.rows)t.append(el('tr',{},el('td',{text:r.label}),el('td',{class:'num',text:r.have}),el('td',{class:'num',text:r.need==null?'':r.need}),el('td',{class:'num',text:r.keep})));
   box.append(t);
-  if(plan.removed.length){
-    box.append(el('div',{class:'ok',text:'✓ '+plan.removed.length+' giocatori esclusi, '+plan.kept.length+' nel listone.'+(note||'')}));
-    const d=el('details',{},el('summary',{text:'Mostra i giocatori esclusi'}),
-      el('div',{class:'xl'},plan.removed.slice().sort((a,b)=>(a.r<b.r?-1:a.r>b.r?1:0)||a.g-b.g).map(p=>el('div',{text:p.r+' · '+p.n+' ('+p.t+') · Pv '+p.g+' · FVM '+p.f}))));
+  if(plan.removed.length)box.append(el('div',{class:'ok',text:'✓ '+plan.removed.length+' giocatori esclusi, '+plan.kept.length+' nel listone.'+(note||'')}));
+  const cand=plan.cand||plan.removed;
+  if(cand.length){
+    const keep=(opt&&opt.keep)||new Set(),fin=new Set(plan.removed.map(p=>p.id));
+    const forced=cand.filter(p=>!fin.has(p.id)).length;
+    const d=el('details',{open:wasOpen||undefined},el('summary',{text:'Giocatori esclusi'+(forced?' · '+forced+' da tenere':'')+' — spunta "Tieni" per lasciarli nel listone'}),
+      el('div',{class:'xl'},cand.slice().sort((a,b)=>'PDCA'.indexOf(a.r)-'PDCA'.indexOf(b.r)||b.f-a.f||b.g-a.g).map(p=>{
+        const kept=!fin.has(p.id);
+        const cb=el('input',{type:'checkbox',checked:kept||undefined,disabled:(opt&&opt.onChange)?undefined:true,'aria-label':'Tieni '+p.n,
+          onchange:()=>{const ids=[p.id];if(p.r==='P'&&p.p)cand.forEach(q=>{if(q.r==='P'&&q.p===p.p&&q.id!==p.id)ids.push(q.id)});ids.forEach(i=>cb.checked?keep.add(i):keep.delete(i));opt.onChange()}});
+        return el('label',{class:'xr'+(kept?' kp':'')},cb,el('span',{text:' '+p.r+' · '+p.n+' ('+p.t+') · Pv '+p.g+' · FVM '+p.f}))})));
     box.append(d);
   }else box.append(el('div',{class:'hint',text:'Nessun giocatore da escludere con questi parametri.'}));
 }
+const trimKeep=new Set();
 async function setupCfg(drawId){
   let dr=null,order=null;
   $('aName').textContent='Nuova asta';$('aSub').textContent=drawId?'Dal sorteggio':'';
@@ -371,8 +392,8 @@ async function setupCfg(drawId){
   const renderOrd=()=>{
     const ol=$('cOrder'),nm=curNames();ol.textContent='';
     ord.forEach((t,i)=>ol.append(el('li',{},el('b',{text:(i+1)+'°'}),el('span',{class:'nm',text:nm[t]}),
-      el('button',{class:'ob',type:'button',text:'↑',disabled:i===0,'aria-label':'Sposta su '+nm[t],onclick:()=>{[ord[i-1],ord[i]]=[ord[i],ord[i-1]];renderOrd()}}),
-      el('button',{class:'ob',type:'button',text:'↓',disabled:i===ord.length-1,'aria-label':'Sposta giù '+nm[t],onclick:()=>{[ord[i+1],ord[i]]=[ord[i],ord[i+1]];renderOrd()}}))));
+      el('button',{class:'ob',type:'button',text:'↑',disabled:i===0,title:'Sposta su '+nm[t],'aria-label':'Sposta su '+nm[t],onclick:()=>{[ord[i-1],ord[i]]=[ord[i],ord[i-1]];renderOrd()}}),
+      el('button',{class:'ob',type:'button',text:'↓',disabled:i===ord.length-1,title:'Sposta giù '+nm[t],'aria-label':'Sposta giù '+nm[t],onclick:()=>{[ord[i+1],ord[i]]=[ord[i],ord[i+1]];renderOrd()}}))));
   };
   $('cShuffle').onclick=()=>{ord=shuffle(ord);renderOrd()};
   const buildNames=n=>{
@@ -407,13 +428,25 @@ async function setupCfg(drawId){
     const d=defaults[$('cLeague').value];return d&&!d.err?d.players:null;
   };
   const trimCfg=()=>({n:dr?dr.n:getNum('cN',8),mode:$('cMode').value,kind:$('cKind').value,...readRules('c')});
+  const keepSet=new Set();let sizeManual=false;
+  const refreshPack=()=>{
+    const w=$('cPackWarn');w.hidden=true;
+    if($('cKind').value!=='pack')return;
+    const pl=curList();if(!pl)return;
+    const base=trimCfg();let use=pl;
+    if($('cTrim').checked&&getNum('cTrimPct',30)>=0)use=L.trimPlan(pl,base,getNum('cTrimPct',30),undefined,keepSet).kept;
+    const c=L.normCfg({...base});
+    if(!sizeManual){const s=Math.max(2,Math.min(60,L.packCheck(c,use).suggested));$('cSize').value=s}
+    showPackWarn(w,L.packCheck({...c,packSize:getNum('cSize',8)},use));
+  };
   const refreshTrim=()=>{
+    refreshPack();
     const box=$('cTrimInfo'),pl=curList();$('cTrimPct').disabled=!$('cTrim').checked;
     if(!$('cTrim').checked||!pl){box.textContent='';return}
-    trimReport(box,L.trimPlan(pl,trimCfg(),getNum('cTrimPct',30)));
+    trimReport(box,L.trimPlan(pl,trimCfg(),getNum('cTrimPct',30),undefined,keepSet),'',{keep:keepSet,onChange:refreshTrim});
   };
   $('cTrim').onchange=refreshTrim;$('cTrimPct').oninput=refreshTrim;
-  f.addEventListener('input',e=>{if(e.target.closest('#cRules')||e.target.id==='cN')refreshTrim()});
+  f.addEventListener('input',e=>{if(e.target.id==='cSize')sizeManual=true;if(e.target.closest('#cRules')||e.target.id==='cN')refreshTrim()});
   const sync=()=>{f.dataset.mode=$('cMode').value;f.dataset.kind=$('cKind').value;showListoneInfo($('cFileInfo'),listone,$('cLeague').value);refreshDef().then(refreshTrim)};
   ['cMode','cLeague'].forEach(i=>$(i).onchange=sync);
   $('cKind').onchange=()=>{$('cTrim').checked=$('cKind').value==='pack';sync()};
@@ -467,7 +500,7 @@ async function setupCfg(drawId){
       const pct=getNum('cTrimPct',30);
       if(!(pct>=0&&pct<=300))return bad('La percentuale dei tagli deve essere tra 0 e 300.');
       const tk=roseRes?new Set(roseRes.picks.flatMap(x=>x.ids)):undefined;
-      pl=L.trimPlan(pl,c,pct,tk).kept;c.nPlayers=pl.length;c.trim=pct;
+      pl=L.trimPlan(pl,c,pct,tk,keepSet).kept;c.nPlayers=pl.length;c.trim=pct;
       e=checkRules(c,pl,null);if(e)return bad(e);
     }
     $('cCreate').disabled=true;m.textContent='Creazione in corso…';
@@ -484,6 +517,7 @@ async function setupCfg(drawId){
 /* ================= Ingresso nell'asta ================= */
 async function enter(){
   isAdmin=cfg.owner===db.uid;document.body.classList.toggle('admin',isAdmin);
+  ext={};
   $('aName').textContent=cfg.name;$('aSub').textContent=descr(cfg);document.title='FANTAHUB - ASTA';
   if(cfg.draw)$('drawLink').href='index.html#/guarda/'+cfg.draw;
   {const lg=$('lgLogo'),src=cfg.league==='euro'?'logo-asta-euro.png':'logo-asta-seriea.png';if(lg.getAttribute('src')!==src)lg.src=src;lg.alt='Asta FantaHub '+(cfg.league==='euro'?'Euroleghe':'Serie A');lg.hidden=false}
@@ -491,13 +525,14 @@ async function enter(){
   try{[pl,t0]=await Promise.all([db.get(AR()+'/players'),db.get(AR()+'/teams')])}catch(e){msg("Impossibile leggere l'asta: "+e.message,true);return}
   players=L.unpackPlayers(pl);teams=t0||{};plvSeen=cfg.plv||0;
   if(!players.length){msg("Il listone di quest'asta non è disponibile.",true);return}
-  if(!db.anon)db.update(UA().slice(0,-1),{[id]:{a:isAdmin?1:0,ts:db.now()}}).catch(()=>{});
+  db.update(UA().slice(0,-1),{[id]:{a:isAdmin?1:0,ts:db.now()}}).catch(()=>{});
   me=deriveMe();
   db.on(AR()+'/state',s=>{st=L.normState(s);changed()});
   db.on(AR()+'/picks',p=>{picks=L.normPicks(p);changed()});
   db.on(AR()+'/teams',t=>{teams=t||{};changed()});
   db.on(AR()+'/online',o=>{online=o||{};changed()});
   db.on(AR()+'/replies',r=>{replies=r||{};checkReply()});
+  if(cfg.kind==='pack')db.on(AR()+'/ext',e=>{const o={};if(Array.isArray(e))e.forEach((v,i)=>{if(v)o[i]=v});else Object.entries(e||{}).forEach(([k,v])=>{o[k]=v});ext=o;changed()});
   if(isAdmin)db.on(AR()+'/calls',onCalls);
   db.on(AR()+'/cfg',c=>{if(!c){if(!deleting)gone();return}cfg=L.normCfg(c);$('aSub').textContent=descr(cfg);
     if(!isAdmin&&((cfg.nPlayers&&players.length&&cfg.nPlayers!==players.length)||(cfg.plv&&cfg.plv!==plvSeen))){plvSeen=cfg.plv||0;db.get(AR()+'/players').then(pl=>{players=L.unpackPlayers(pl);changed()}).catch(()=>{})}
@@ -509,7 +544,7 @@ async function enter(){
 function gone(){
   if(dead)return;dead=true;clearInterval(tickT);
   if(leaveP){leaveP();leaveP=null}
-  if(!db.anon)db.remove(UA()+id).catch(()=>{});
+  db.remove(UA()+id).catch(()=>{});
   $('tools').style.display='none';
   msg("L'asta è stata eliminata dall'amministratore.",true);
 }
@@ -636,14 +671,15 @@ function renderLobby(){
         el('span',{class:'chip '+(taken?(on?'ok':'wip'):'')},el('i',{class:'dot'+(on?'':' off')}),taken?(mine?'Tu · ':'')+(on?'online':'offline'):'libera'),
         el('span',{},
           isAdmin?el('span',{class:'ords'},
-            el('button',{class:'ob',type:'button',text:'↑',disabled:i===0,'aria-label':'Anticipa '+tn(t),onclick:()=>moveOrder(i,-1)}),
-            el('button',{class:'ob',type:'button',text:'↓',disabled:i===cfg.order.length-1,'aria-label':'Posticipa '+tn(t),onclick:()=>moveOrder(i,1)})):null,
+            el('button',{class:'ob',type:'button',text:'↑',disabled:i===0,title:'Anticipa '+tn(t),'aria-label':'Anticipa '+tn(t),onclick:()=>moveOrder(i,-1)}),
+            el('button',{class:'ob',type:'button',text:'↓',disabled:i===cfg.order.length-1,title:'Posticipa '+tn(t),'aria-label':'Posticipa '+tn(t),onclick:()=>moveOrder(i,1)})):null,
           !taken&&!me?el('button',{class:'btn go sm',text:'Sono io',onclick:()=>claimTeam(t)}):null,
           taken&&mine?el('button',{class:'btn sm'+(isArmC('rel'+t)?' armed':''),text:isArmC('rel'+t)?'Conferma?':'Lascia',onclick:dbl('rel'+t,'Lasciare '+tn(t)+'? Potrai sceglierne un\'altra libera.',()=>releaseTeam(t))}):null,
           taken&&isAdmin&&!mine?el('button',{class:'btn red sm'+(isArmC('rel'+t)?' armed':''),text:isArmC('rel'+t)?'Conferma?':'Disassocia',onclick:dbl('rel'+t,'Disassociare l\'account da '+tn(t)+'? Un altro partecipante potrà collegarsi.',()=>releaseTeam(t))}):null))));
   });
   $('lbCount').textContent=occ+'/'+cfg.n+' scelte · '+onl+' online';
   const hasPicks=D.list.length>0;
+  {const w=$('lbPackWarn');if(w){const chk=cfg.kind==='pack'&&isAdmin?L.packCheck(cfg,players,D.rosters,D.taken):null;showPackWarn(w,chk);if(!w.hidden)w.textContent=w.textContent.replace('o riduci i giocatori nel listone.','o riduci il listone con i tagli automatici (qui sotto); a asta in pausa puoi cambiare il pacchetto da Opzioni.')}}
   $('lbSummary').textContent=descr(cfg)+' · listone '+players.length+' giocatori'+(hasPicks?' · situazione caricata: '+D.list.length+' acquisti':'')+
     (me?'':' · scegli anche tu la tua squadra');
 }
@@ -729,6 +765,7 @@ function renderCall(){
       pc.append(el('button',{class:'btn go',text:'Estrai pacchetto',onclick:()=>extractPack()}));
       const ac=el('input',{type:'checkbox',id:'autoPack'});ac.checked=!!cfg.autoPack;
       ac.onchange=()=>db.update(AR()+'/cfg',{autoPack:ac.checked}).catch(e=>toast('Non riuscito: '+e.message,true));
+      {const cv=L.coverage(cfg,players,ext,D.taken);if(cv.length)pc.append(el('span',{class:'hint',title:'Quanti giocatori del listone sono già comparsi in almeno un pacchetto',text:'Estratti almeno una volta: '+cv.map(x=>(cfg.mode==='mantra'?(x.key==='P'?'Por':'Mov'):x.key)+' '+x.seen+'/'+x.total).join(' · ')}))}
       pc.append(el('label',{class:'chk',title:"Dopo la fine di ogni giro, il pacchetto successivo viene estratto da solo dopo 3 secondi"},ac,' Estrazione automatica dopo 3 s'));
     }
   }
@@ -886,7 +923,7 @@ function freeList(){
   const q=fq.trim().toLowerCase(),mant=cfg.mode==='mantra';
   let l=D.free.filter(p=>(!fRoleF||(mant?L.mantraRoles(p).includes(fRoleF):p.r===fRoleF))&&(!q||(p.n+' '+p.t+' '+(p.c||'')).toLowerCase().includes(q)));
   const key={fvm:p=>fvOf(p),fm:p=>p.mf||0,mv:p=>p.mv||0,pv:p=>p.g||0}[fSort];
-  l=l.sort(fSort==='n'?(a,b)=>a.n.localeCompare(b.n):(a,b)=>key(b)-key(a)||fvOf(b)-fvOf(a)||a.n.localeCompare(b.n));
+  l=l.sort(fSort==='n'?(a,b)=>a.n.localeCompare(b.n):fSort==='ext'?(a,b)=>(ext[a.id]||0)-(ext[b.id]||0)||fvOf(b)-fvOf(a)||a.n.localeCompare(b.n):(a,b)=>key(b)-key(a)||fvOf(b)-fvOf(a)||a.n.localeCompare(b.n));
   return l;
 }
 const packIds=()=>new Set(st&&st.pack&&st.pack.items?[].concat(...st.pack.items):[]);
@@ -925,7 +962,7 @@ async function reloadListone(file){
 }
 function renderFree(){
   const fm=useFm();
-  const so=$('fSort'),opts=[['fvm',fvName()],...(fm?[['fm','Fantamedia (Fm)'],['mv','Media voto (Mv)']]:[]),['pv','Presenze (Pv)'],['n','Nome']];
+  const so=$('fSort'),opts=[['fvm',fvName()],...(fm?[['fm','Fantamedia (Fm)'],['mv','Media voto (Mv)']]:[]),['pv','Presenze (Pv)'],...(cfg.kind==='pack'?[['ext','Estrazioni (meno prima)']]:[]),['n','Nome']];
   if(so.options.length!==opts.length){so.textContent='';opts.forEach(([v,t])=>so.append(el('option',{value:v,text:t})))}
   if(!opts.some(o=>o[0]===fSort))fSort='fvm';so.value=fSort;
   const rf=$('fRole'),mantF=cfg.mode==='mantra';
@@ -936,6 +973,7 @@ function renderFree(){
   [...rf.children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===fRoleF)));
   const canEd=isAdmin&&st.phase==='paused';
   $('fAdm').hidden=!isAdmin;$('fReload').disabled=!canEd;
+  {const rb=$('fExtReset');rb.hidden=cfg.kind!=='pack';rb.disabled=!(st.phase==='paused'||st.phase==='lobby')||!Object.keys(ext).length}
   if(isAdmin&&!canEd&&!$('fMsg').firstChild)$('fMsg').textContent='Per modificare il listone metti in pausa l\'asta.';
   if(canEd&&$('fMsg').textContent==="Per modificare il listone metti in pausa l'asta.")$('fMsg').textContent='';
   const l=freeList();$('freeCnt').textContent='('+l.length+' su '+D.free.length+')';
@@ -948,6 +986,7 @@ function renderFree(){
         fm?el('div',{class:'lo'},el('small',{text:'Mv'}),el('b',{text:f2(p.mv)})):null,
         fm?el('div',{class:'lo'},el('small',{text:'Fm'}),el('b',{text:f2(p.mf)})):null,
         el('div',{class:'lo'},el('small',{text:'Pv'}),el('b',{text:p.g||'–'})),
+        cfg.kind==='pack'?el('div',{class:'ex',title:'Quante volte è stato estratto in un pacchetto'},el('small',{text:'Estr.'}),el('b',{text:ext[p.id]||0})):null,
         el('div',{},el('small',{text:fvName()}),el('b',{class:'main',text:fvOf(p)})),
         canEd?delBtn(p):null)));
   });
@@ -1115,10 +1154,11 @@ async function extractPack(){
     let cand=[packRole];
     if(packRole==='rnd')cand=shuffle(L.packRoles(cfg,D));
     let ns=null,used='';
-    for(const r of cand){ns=L.extractPack(cfg,st,D,db.now(),r,rnd);if(ns){used=r;break}}
+    for(const r of cand){ns=L.extractPack(cfg,st,D,db.now(),r,rnd,ext);if(ns){used=r;break}}
     if(!ns){toast("Nessuna squadra può scegliere da questo pacchetto: cambia tipo o termina l'asta.",true);return}
     delete ns.nextAt;if(ns.deadline)ns.deadline+=Math.round(REV_N(ns.pack.items.length)*1000); // il tempo di scelta parte a carte scoperte
     await writeState(ns);
+    {const e2={...ext},ch=L.bumpExt(e2,ns.pack.items);ext=e2;db.update(AR()+'/ext',ch).catch(()=>{})}
     if(packRole==='rnd'&&used)toast('Estratto un pacchetto di '+L.PNAME[used]+'.');
   });
 }
@@ -1212,6 +1252,8 @@ function openOptions(){
   if(!isAdmin||!st||st.phase!=='paused')return;
   const dg=$('dlgOpt');dg.dataset.mode=cfg.mode;dg.dataset.kind=cfg.kind;
   fillRules('o',cfg);$('oSize').min=cfg.n;$('oMsg').textContent='';
+  const ow=()=>showPackWarn($('oPackWarn'),cfg.kind==='pack'?L.packCheck(L.normCfg({...cfg,...readRules('o')}),players,D.rosters,D.taken):null);
+  dg.oninput=ow;ow();
   dg.showModal();
 }
 async function saveOptions(){
@@ -1254,18 +1296,25 @@ function bindUi(){
   $('btnTrim').onclick=ev=>{
     if(!isAdmin||st.phase!=='lobby')return;
     const pct=getNum('trimPct',30);if(!(pct>=0&&pct<=300)){toast('La percentuale deve essere tra 0 e 300.',true);return}
-    const plan=L.trimPlan(players,cfg,pct,D.taken);
-    if(!plan.removed.length){trimReport($('trimMsg'),plan);toast('Nessun giocatore da escludere con questi parametri.');return}
-    trimReport($('trimMsg'),plan,' Non ancora applicato.');
+    const plan=L.trimPlan(players,cfg,pct,D.taken,trimKeep);
+    const show=()=>trimReport($('trimMsg'),L.trimPlan(players,cfg,getNum('trimPct',30),D.taken,trimKeep),' Non ancora applicato.',{keep:trimKeep,onChange:show});
+    if(!plan.cand.length){trimReport($('trimMsg'),plan);toast('Nessun giocatore da escludere con questi parametri.');return}
+    show();
+    if(!plan.removed.length){toast('Hai scelto di tenere tutti i giocatori: nessun taglio da applicare.');return}
     dbl('trim','Escludere '+plan.removed.length+' giocatori dal listone dell\'asta?',async()=>{
       try{
-        await db.set(AR()+'/players',L.packPlayers(plan.kept));
-        await db.update(AR()+'/cfg',{nPlayers:plan.kept.length,trim:pct});
-        players=plan.kept;changed();
-        $('trimMsg').textContent='';toast('Listone ridotto: '+plan.kept.length+' giocatori ('+plan.removed.length+' esclusi).');
+        const pl=L.trimPlan(players,cfg,pct,D.taken,trimKeep);
+        await db.set(AR()+'/players',L.packPlayers(pl.kept));
+        await db.update(AR()+'/cfg',{nPlayers:pl.kept.length,trim:pct});
+        players=pl.kept;trimKeep.clear();changed();
+        $('trimMsg').textContent='';toast('Listone ridotto: '+pl.kept.length+' giocatori ('+pl.removed.length+' esclusi).');
       }catch(e){toast('Operazione non riuscita: '+e.message,true)}
     })(ev);
   };
+  $('fExtReset').onclick=dbl('extrst','Azzerare i conteggi delle estrazioni? Da ora tutti i giocatori risulteranno mai estratti.',async()=>{
+    if(!isAdmin||!(st.phase==='paused'||st.phase==='lobby'))return toast("Metti in pausa l'asta per azzerare le estrazioni.",true);
+    try{await db.remove(AR()+'/ext');ext={};changed();toast('Conteggi delle estrazioni azzerati.')}catch(e){toast('Operazione non riuscita: '+e.message,true)}
+  });
   $('fReload').onclick=()=>{if(st.phase!=='paused')return toast("Metti in pausa l'asta per modificare il listone.",true);$('fFile').click()};
   $('fFile').onchange=async()=>{const f=$('fFile').files[0];$('fFile').value='';if(f)await reloadListone(f)};
   $('btnExport0').onclick=exportCsv;$('bExport').onclick=exportCsv;$('histCsv').onclick=exportHistCsv;

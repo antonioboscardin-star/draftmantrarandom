@@ -468,4 +468,15 @@ img.logo{width:34px;height:34px;display:block;flex:none;padding:0;border:0;backg
 @media (max-width:999px){.fxpick{top:70px}.fxn{font-size:22px}.fxv{font-size:26px}.pcard .cv img{width:30px;height:30px}.fxn-in b{font-size:110px}}
 
 .or{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;margin:14px 0}.or:before,.or:after{content:'';flex:1;height:1px;background:var(--line2)}
-body.guest #toHome,body.guest a[href*="#/\"]{}
+
+.trim label.xr{flex-direction:row;text-align:left;display:flex;align-items:center;gap:8px;font-size:13px;padding:4px 6px;border-radius:8px;cursor:pointer;break-inside:avoid}
+.trim label.xr:hover{background:rgba(255,255,255,.05)}
+.trim label.xr input{width:18px;height:18px;min-width:18px;margin:0;padding:0;flex:none;accent-color:#2fb36b;cursor:pointer}
+.trim label.xr.kp{background:rgba(47,179,107,.14);color:#7be0a8;font-weight:600}
+.trim label.xr.kp:after{content:'TENUTO';margin-left:auto;font-size:10px;letter-spacing:.06em;opacity:.85}
+body.guest .gonly{display:none}
+
+.frow .st .ex b{font-size:14px;color:var(--muted)}.frow .st .ex{padding-left:10px;border-left:1px solid var(--line2)}
+
+#fMsg:empty{display:none}#pFree .hhead{margin-bottom:8px}
+.hbt[hidden]{display:none!important}

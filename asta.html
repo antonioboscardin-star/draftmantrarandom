@@ -63,10 +63,10 @@
   </div>
   <div class="panel">
     <h2>Nuova asta o ingresso</h2>
-    <div class="actions"><a class="btn go" id="btnNew" href="#/nuova">+ Crea asta</a></div>
+    <div class="actions gonly"><a class="btn go" id="btnNew" href="#/nuova">+ Crea asta</a></div>
     <p class="hint">Per entrare in un'asta di un altro admin apri il suo link, oppure incolla qui il link o il codice:</p>
     <div class="share"><input id="joinCode" placeholder="Link o codice asta" autocomplete="off" aria-label="Link o codice asta"><button class="btn" id="joinBtn" type="button">Entra</button></div>
-    <p class="hint">Hai un sorteggio completato? Dal sorteggio usa <b>AVVIA ASTA</b>: nome, squadre e ordine di chiamata vengono precompilati.</p>
+    <p class="hint gonly">Hai un sorteggio completato? Dal sorteggio usa <b>AVVIA ASTA</b>: nome, squadre e ordine di chiamata vengono precompilati.</p>
   </div>
   <div class="panel" id="superBox" hidden>
     <h2>Amministrazione</h2>
@@ -147,6 +147,7 @@
   <div class="panel adm">
     <h2>Avvio</h2>
     <p class="hint" id="lbSummary"></p>
+    <p class="hint warn" id="lbPackWarn" hidden></p>
     <div class="actions">
       <button class="btn go" id="btnStart">Avvia asta</button>
       <button class="btn" id="btnShuffle">Sorteggia ordine</button>
@@ -200,8 +201,8 @@
         <div id="mineBody"></div>
       </section>
       <section class="panel tabp" id="pFree" aria-labelledby="hFree">
-        <h2 id="hFree">Listone <small id="freeCnt"></small></h2>
-        <div class="fadm" id="fAdm" hidden><button type="button" class="btn sm" id="fReload">Carica nuovo listone</button><input type="file" id="fFile" accept=".xlsx,.xls,.csv" hidden><span class="hint" id="fMsg"></span></div>
+        <div class="hhead"><h2 id="hFree">Listone <small id="freeCnt"></small></h2><span class="hbt" id="fAdm" hidden><button type="button" class="ib" id="fReload" data-ico="upload" title="Carica nuovo listone (file Excel o CSV)" aria-label="Carica nuovo listone"></button><button type="button" class="ib" id="fExtReset" data-ico="reset" title="Azzera i conteggi delle estrazioni" aria-label="Azzera estrazioni" hidden></button><input type="file" id="fFile" accept=".xlsx,.xls,.csv" hidden></span></div>
+        <p class="hint" id="fMsg"></p>
         <div class="searchbar"><input id="fq" type="search" placeholder="Cerca giocatore o squadra…" autocomplete="off" aria-label="Cerca nel listone">
           <div class="filters" id="fRole" role="group" aria-label="Filtra per ruolo"></div>
           <label class="inl"><span>Ordina per</span><select id="fSort" aria-label="Ordina per"></select></label></div>
