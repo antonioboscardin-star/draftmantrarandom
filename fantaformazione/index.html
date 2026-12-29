@@ -342,6 +342,7 @@
           <div><label>Campionato</label>
             <select id="fEuro"><option value="no">SerieA</option><option value="si">Euroleghe</option></select>
             <div class="note" style="margin:2px 0 0" id="fEuroNote">Si sceglie ora e non si può più cambiare dopo il primo salvataggio.</div></div>
+          <div><label>Fonte voti</label><select id="fFonte"><option value="F">Fantacalcio</option><option value="S">Statistico</option><option value="I">Italia</option></select></div>
           <div style="grid-column: 1 / -1"><label>Mercati</label><textarea id="fMercati" rows="3" maxlength="2000" placeholder="Informazioni sulle sessioni di mercato (testo libero)" style="width:100%;min-height:64px"></textarea></div>
           <div><label id="fStartLbl">Giornata di inizio lega (1–38)</label><input id="fStart" inputmode="numeric" maxlength="2" value="1">
             <div class="note" style="margin:2px 0 0" id="fStartNote">Giornata di Serie A che per questa lega è la 1ª giornata. I risultati si inseriscono da qui in poi.</div></div>
@@ -1913,6 +1914,7 @@ function startEdit(team) {
   syncDFactor();
   state.editEuro = !!(team && team.euroleghe);
   $("fEuro").value = state.editEuro ? "si" : "no";
+  $("fFonte").value = team && ["F", "S", "I"].includes(team.fonteVoti) ? team.fonteVoti : "F";
   $("fEuro").disabled = !!team; // non si può più cambiare dopo il primo salvataggio
   $("fEuroNote").textContent = team ? "Non modificabile dopo il primo salvataggio." : "Si sceglie ora e non si può più cambiare dopo il primo salvataggio.";
   syncEuro();
@@ -1983,6 +1985,7 @@ $("btnSaveTeam").addEventListener("click", async () => {
   const start = Results.parseIntIn($("fStart").value, 1, maxStart);
   if (start === null || Number.isNaN(start)) return msg(`La giornata di inizio deve essere un numero da 1 a ${maxStart}.`, "err");
   data.startRound = start;
+  data.fonteVoti = $("fFonte").value; // F = Fantacalcio (default), S = Statistico, I = Italia
   data.mercati = $("fMercati").value.trim() || null;
   try { data.info = readInfo(); } catch (e) { ["astaBox", "quoteBox"].forEach((x) => { $(x).open = true; }); return msg(e.message, "err"); }
   // "info": tengo i campi che non gestisce questo modulo (scritti da altre app), sostituisco solo quelli del form
