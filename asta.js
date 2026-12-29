@@ -367,7 +367,7 @@ function gkSync(p,pl,kind){
   $(p+'GkNW').hidden=m!=='plus';$(p+'GkPW').hidden=!(m==='plus'&&kind==='pack');
   const nI=$(p+'GkN');if(teams){nI.max=teams;if(+nI.value>teams)nI.value=teams}
   $(p+'GkHint').textContent=m==='pct'?'':(teams?'Squadre reali nel listone: '+teams+'. Titolare = il portiere con FVM (FVM M nel Mantra) più alto di ogni squadra'+
-    (m==='plus'?'; riserva = il secondo portiere di ogni squadra, si tengono le prime N per FVM (al massimo '+teams+').':'.')+
+    (m==='plus'?'; riserva = il secondo portiere delle N squadre con la somma FVM dei portieri più alta (al massimo '+teams+').':'.')+
     (m==='plus'&&$(p+'GkPair').checked&&kind==='pack'?' Le coppie presenti nel file vengono sostituite da quelle titolare + riserva.':''):'');
 }
 // avviso (non bloccante) se con questo pacchetto non tutti i giocatori verranno estratti almeno una volta

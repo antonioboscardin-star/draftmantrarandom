@@ -481,8 +481,10 @@ export function gkSelect(players,cfg,opt){
   const f=p=>cfg.mode==='mantra'?p.fm:p.f,by=new Map();
   for(const p of players)if(p.r==='P'){(by.get(realTeam(p))||by.set(realTeam(p),[]).get(realTeam(p))).push(p)}
   const starters=[],reserves=[];
-  for(const g of by.values()){g.sort((a,b)=>f(b)-f(a)||(b.g||0)-(a.g||0)||a.n.localeCompare(b.n));starters.push(g[0]);if(g[1])reserves.push({p:g[1],s:g[0]})}
-  reserves.sort((a,b)=>f(b.p)-f(a.p)||(b.p.g||0)-(a.p.g||0)||a.p.n.localeCompare(b.p.n));
+  // le riserve si scelgono per squadra reale: somma FVM (FVM M nel Mantra) di tutti i portieri della squadra,
+  // si prendono le N squadre con somma più alta e di ciascuna il secondo portiere per FVM
+  for(const g of by.values()){g.sort((a,b)=>f(b)-f(a)||(b.g||0)-(a.g||0)||a.n.localeCompare(b.n));starters.push(g[0]);if(g[1])reserves.push({p:g[1],s:g[0],sum:g.reduce((s,x)=>s+(f(x)||0),0)})}
+  reserves.sort((a,b)=>b.sum-a.sum||f(b.p)-f(a.p)||(b.p.g||0)-(a.p.g||0)||a.p.n.localeCompare(b.p.n));
   const n=opt.gk==='plus'?Math.max(0,Math.min(reserves.length,Math.floor(Number(opt.n)||0))):0;
   return{starters,reserves:reserves.slice(0,n),teams:by.size};
 }
