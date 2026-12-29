@@ -473,7 +473,20 @@ export function importPicks(cfg,list,now){
 // Tiene al massimo (100+pct)% dei giocatori che serviranno, scartando prima chi ha meno presenze (Pv) e, a parità, FVM più basso.
 // Classic: per ruolo. Mantra: portieri a parte; movimento in totale, con i tagli ripartiti tra D/C/A in proporzione al listone.
 // taken = id già assegnati (aste di riparazione): non si toccano e riducono i posti ancora da riempire.
-export function trimPlan(players,cfg,pct,taken,keepIds){
+// squadre reali del listone (chiave: campionato + squadra)
+export const realTeam=p=>(p.c||'')+'|'+p.t;
+export const gkTeams=players=>new Set(players.filter(p=>p.r==='P').map(realTeam)).size;
+// Portieri: titolari = il portiere con FVM (FVM M nel Mantra) più alto di ogni squadra reale; riserve = il secondo di ogni squadra.
+export function gkSelect(players,cfg,opt){
+  const f=p=>cfg.mode==='mantra'?p.fm:p.f,by=new Map();
+  for(const p of players)if(p.r==='P'){(by.get(realTeam(p))||by.set(realTeam(p),[]).get(realTeam(p))).push(p)}
+  const starters=[],reserves=[];
+  for(const g of by.values()){g.sort((a,b)=>f(b)-f(a)||(b.g||0)-(a.g||0)||a.n.localeCompare(b.n));starters.push(g[0]);if(g[1])reserves.push({p:g[1],s:g[0]})}
+  reserves.sort((a,b)=>f(b.p)-f(a.p)||(b.p.g||0)-(a.p.g||0)||a.p.n.localeCompare(b.p.n));
+  const n=opt.gk==='plus'?Math.max(0,Math.min(reserves.length,Math.floor(Number(opt.n)||0))):0;
+  return{starters,reserves:reserves.slice(0,n),teams:by.size};
+}
+export function trimPlan(players,cfg,pct,taken,keepIds,gkOpt){
   pct=Math.max(0,Math.min(300,Number(pct)||0));
   const tk=taken||new Set(),mantra=cfg.mode==='mantra',f=p=>mantra?p.fm:p.f;
   const ceil=x=>Math.ceil(+x.toFixed(6)),want=slots=>ceil(slots*(100+pct)/100);
@@ -500,11 +513,24 @@ export function trimPlan(players,cfg,pct,taken,keepIds){
     for(const u of us){if(left-u.pl.length<keep)continue;if(left<=keep)break;u.pl.forEach(p=>removed.add(p.id));left-=u.pl.length}
     return left;
   };
+  const gkMode=gkOpt&&(gkOpt.gk==='starters'||gkOpt.gk==='plus')?gkOpt:null;
+  let gkSel=null;const warn=[],pairOf=new Map();
+  const cutP=g=>{ // portieri: titolari (+ riserve) invece della percentuale
+    gkSel=gkSelect(players,cfg,gkMode);
+    const keepIds2=new Set([...gkSel.starters,...gkSel.reserves.map(x=>x.p)].map(p=>p.id));
+    let left=0;for(const p of g.pool){if(keepIds2.has(p.id))left++;else removed.add(p.id)}
+    if(gkMode.gk==='plus'&&gkMode.pair&&cfg.kind==='pack'){
+      let k=0;for(const r of gkSel.reserves){if(tk.has(r.p.id)||tk.has(r.s.id))continue;const code='G'+(++k);pairOf.set(r.p.id,code);pairOf.set(r.s.id,code)}
+    }
+    const have=left+takenN(p=>p.r==='P');
+    if(have<g.slots+takenN(p=>p.r==='P'))warn.push('Portieri nel listone: '+have+', ma ne servono '+(g.slots+takenN(p=>p.r==='P'))+' per riempire le rose. Con questa opzione non tutte le rose potranno avere i portieri previsti.');
+    return left;
+  };
   if(!mantra){
-    for(const g of groups){const keep=Math.min(g.pool.length,want(g.slots));const left=cut(g,keep);rows.push({key:g.key,label:g.label,have:g.pool.length,need:g.slots,keep:left})}
+    for(const g of groups){const left=(g.key==='P'&&gkMode)?cutP(g):cut(g,Math.min(g.pool.length,want(g.slots)));rows.push({key:g.key,label:g.label,have:g.pool.length,need:g.slots,keep:left})}
   }else{
     const P=groups[0],M=groups[1];
-    {const keep=Math.min(P.pool.length,want(P.slots));const left=cut(P,keep);rows.push({key:'P',label:P.label,have:P.pool.length,need:P.slots,keep:left})}
+    {const left=gkMode?cutP(P):cut(P,Math.min(P.pool.length,want(P.slots)));rows.push({key:'P',label:P.label,have:P.pool.length,need:P.slots,keep:left})}
     const keepM=Math.min(M.pool.length,want(M.slots));
     const roles=['D','C','A'].map(r=>({r,pool:M.pool.filter(p=>p.r===r)}));
     // ripartizione per ruolo classic (metodo dei resti maggiori)
@@ -524,8 +550,11 @@ export function trimPlan(players,cfg,pct,taken,keepIds){
       if(mantra&&p.r!=='P'){const t=rows.find(x=>x.total);if(t)t.keep++}
     }
   }
-  const kept=players.filter(p=>!removed.has(p.id));
-  return{kept,removed:players.filter(p=>removed.has(p.id)),cand,rows,pct,mode:cfg.mode};
+  let kept=players.filter(p=>!removed.has(p.id));
+  if(gkMode&&gkMode.gk==='plus'&&gkMode.pair&&cfg.kind==='pack'){ // le coppie caricate vengono sostituite da quelle titolare + riserva
+    kept=kept.map(p=>p.r!=='P'?p:(pairOf.has(p.id)?{...p,p:pairOf.get(p.id)}:(p.p?{...p,p:''}:p)));
+  }
+  return{kept,removed:players.filter(p=>removed.has(p.id)),cand,rows,pct,mode:cfg.mode,warn,pairs:pairOf.size/2,gk:gkMode?{teams:gkSel.teams,starters:gkSel.starters.length,reserves:gkSel.reserves.length}:null};
 }
 
 /* ---------- Top 11 ---------- */

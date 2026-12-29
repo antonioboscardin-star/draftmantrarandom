@@ -16,10 +16,12 @@
     <a class="nav" id="drawLink" href="index.html">SORTEGGIO</a></div>
   <nav>
     <a class="nav" id="backLink" href="#/">← Le mie aste</a>
-    <span class="pill" id="userBox" hidden><span class="av" id="uAv"></span><span class="un" id="uName"></span><span class="tm" id="meTeam" hidden></span><button class="mini" id="logout" title="Esci dall'account Google">Esci</button></span>
+    <span class="pill" id="userBox" hidden><span class="av" id="uAv"></span><span class="un" id="uName"></span><span class="tm" id="meTeam" hidden></span><button class="mini" id="uEdit" type="button" hidden title="Modifica il nome ospite" aria-label="Modifica il nome ospite">✎</button><button class="mini" id="logout" title="Esci dall'account Google">Esci</button></span>
   </nav>
 </header>
 
+<div class="guestpop" id="guestPop" hidden></div>
+<div class="recbox" id="recBox" hidden></div>
 <div class="alertbar" id="alertBar" role="status" aria-live="polite" hidden></div>
 <main class="wrap">
 <div class="titlebar" id="titlebar">
@@ -56,7 +58,7 @@
       <label class="inl" for="guestCodeIn"><span>Partecipi a un'asta?</span></label>
       <div class="joinrow"><input id="guestCodeIn" type="text" placeholder="Codice o link dell'asta" autocomplete="off" autocapitalize="characters" aria-label="Codice o link dell'asta"><button class="btn big" id="btnGuestCode" type="button">Entra come ospite</button></div>
     </div>
-    <p class="hint">Come ospite la squadra resta legata a <b>questo browser</b>. Se cambi dispositivo o cancelli i dati la perdi, ma l'admin può riassegnartela.</p></div>
+    <p class="hint">Come ospite la squadra resta legata a <b>questo browser</b>. Se cambi dispositivo o cancelli i dati la perdi, ma puoi recuperarla con il codice di 4 cifre o l'admin può riassegnartela.</p></div>
   <p class="msg err" id="loginErr"></p>
   <p class="hint warn" id="loginWarn" hidden>Stai usando il browser interno di un'app (WhatsApp, Telegram, Instagram…): Google blocca l'accesso da qui. Apri questo link in Chrome o Safari.</p>
 </div></section>
@@ -75,7 +77,7 @@
     <p class="hint gonly">Hai un sorteggio completato? Dal sorteggio usa <b>AVVIA ASTA</b>: nome, squadre e ordine di chiamata vengono precompilati.</p>
   </div>
   <div class="panel" id="superBox" hidden>
-    <h2>Amministrazione</h2>
+    <h2>Amministratore</h2>
     <p class="hint">Sei un amministratore del sito: puoi aggiornare i listoni predefiniti di Serie A ed Euroleghe.</p>
     <div class="actions"><a class="btn" href="#/admin">Listoni predefiniti</a></div>
   </div>
@@ -131,6 +133,7 @@
         <label class="chk"><input type="checkbox" id="cTrim"> Proponi tagli automatici</label>
         <label class="inl">Eccedenza massima <input id="cTrimPct" type="number" min="0" max="300" value="30"> %</label>
       </div>
+      <div id="cGkBox"></div>
       <p class="hint">Nel listone restano al massimo i giocatori che servono più questa percentuale, per ruolo. Si escludono prima quelli con meno presenze (Pv) e, a parità, con FVM più basso. Nel Mantra il conteggio è sul totale dei giocatori di movimento, con i tagli ripartiti tra D, C e A in proporzione. Consigliato nel PackDraft.</p>
       <div id="cTrimInfo" class="info"></div>
     </div>
@@ -161,6 +164,7 @@
       <button class="btn" id="btnExport0">Esporta CSV</button>
       <button class="btn red" id="btnDel">Elimina asta</button>
     </div>
+    <div id="lbGkBox"></div>
     <div class="info" id="trimMsg"></div>
   </div>
 </section>
