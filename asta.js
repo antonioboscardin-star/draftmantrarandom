@@ -1202,7 +1202,7 @@ function renderRose(){
     const c=L.counts(ro);
     const sum=cfg.mode==='mantra'?ro.length+'/'+cfg.maxTot+' (min '+cfg.minTot+')':L.ROLES.map(r=>r+' '+c[r]+'/'+cfg.quota[r]).join(' · ');
     const body=el('div',{class:'rb'});
-    if(isAdmin){
+    if(isAdmin&&st.phase==='paused'){ // modifica nome (e Disassocia, sotto) solo ad asta in pausa: altrimenti la vista è come quella dei partecipanti
       const inp=el('input',{class:'meinp',maxlength:'24',value:tn(t),'aria-label':'Nome squadra'});
       inp.onchange=()=>adminRename(t,inp.value);
       body.append(el('div',{class:'acct'},el('span',{text:'Nome squadra'}),inp));
