@@ -43,6 +43,7 @@ const ICONS={
   play:'<path d="M7 5l12 7-12 7z"/>',
   skip:'<path d="M5 5l10 7-10 7z"/><path d="M19 5v14"/>',
   stop:'<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   sliders:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   close:'<path d="M6 6l12 12M18 6L6 18"/>',
@@ -300,6 +301,7 @@ const rulesHtml=p=>`
   <label>Tempo giri successivi (s)<input id="${p}Next" type="number" min="5" max="600" value="15"></label>
   <label>Giocatori per pacchetto<input id="${p}Size" type="number" min="2" max="60" value="8"></label>
   <label title="1 = pacchetti con FVM vicini. Più alto = pacchetti più variegati (finestra di estrazione V volte più ampia)">Varianza pacchetti (V)<input id="${p}Var" type="number" min="1" max="10" value="1"></label>
+  <label class="chk only-mantra" title="Nel Mantra il pacchetto dei giocatori di movimento viene pescato prima di tutto da un solo ruolo classic (D, C o A)"><input type="checkbox" id="${p}Uni"> Pacchetti uniformi per ruolo classic</label>
   <p class="hint">Alla scadenza viene assegnato il giocatore con FVM più alto del pacchetto. Minimo: numero di partecipanti. Il valore proposto fa sì che ogni giocatore del listone venga estratto almeno una volta.</p>
 </div>
 <div class="only-pack"><p class="hint warn" id="${p}PackWarn" hidden></p></div>
@@ -317,20 +319,20 @@ const rulesHtml=p=>`
   </div>
 </div>
 <div class="only-mantra">
-  <p class="hint">Giocatori in rosa (minimo – massimo)</p>
-  <div class="grid3"><label>Minimo<input id="${p}Min" type="number" min="1" max="60" value="28"></label>
-    <label>Massimo<input id="${p}Max" type="number" min="1" max="60" value="32"></label>
-    <label>Portieri minimo<input id="${p}GkMin" type="number" min="0" max="10" value="3"></label>
-    <label>Portieri massimo<input id="${p}GkMax" type="number" min="0" max="20" value="4"></label></div>
-  <p class="hint">Il <b>minimo</b> portieri serve a dimensionare il listone (tagli automatici) e riserva i posti in rosa; il <b>massimo</b> è il blocco: oltre quel numero non si possono più acquistare portieri.</p>
+  <p class="hint">Portieri e giocatori di movimento in rosa (minimo – massimo)</p>
+  <div class="grid4"><label>Portieri minimo<input id="${p}GkMin" type="number" min="0" max="10" value="3"></label>
+    <label>Portieri massimo<input id="${p}GkMax" type="number" min="0" max="20" value="3"></label>
+    <label>Movimento minimo<input id="${p}MvMin" type="number" min="0" max="60" value="30"></label>
+    <label>Movimento massimo<input id="${p}MvMax" type="number" min="0" max="60" value="30"></label></div>
+  <p class="hint">Il <b>minimo</b> è il numero da raggiungere per completare la rosa (e dimensiona il listone nei tagli automatici); il <b>massimo</b> è il blocco: oltre quel numero non si possono più acquistare giocatori di quel tipo. Con minimo = massimo la rosa ha esattamente quei giocatori.</p>
 </div>`;
 function readRules(p){
-  return{callSecs:getNum(p+'Call',30),tmo:$(p+'Tmo').value,skip:$(p+'Tmo').value==='assign',packFirst:getNum(p+'First',25),packNext:getNum(p+'Next',15),packSize:getNum(p+'Size',8),packVar:Math.max(1,Math.min(10,Math.round(getNum(p+'Var',1))||1)),
-    quota:{P:getNum(p+'qP',3),D:getNum(p+'qD',8),C:getNum(p+'qC',8),A:getNum(p+'qA',6)},minTot:getNum(p+'Min',28),maxTot:getNum(p+'Max',32),gkMin:getNum(p+'GkMin',3),gkMax:getNum(p+'GkMax',4),lockOrder:$(p+'Lock').value==='1'};
+  return{callSecs:getNum(p+'Call',30),tmo:$(p+'Tmo').value,skip:$(p+'Tmo').value==='assign',packFirst:getNum(p+'First',25),packNext:getNum(p+'Next',15),packSize:getNum(p+'Size',8),packUniform:!!$(p+'Uni').checked,packVar:Math.max(1,Math.min(10,Math.round(getNum(p+'Var',1))||1)),
+    quota:{P:getNum(p+'qP',3),D:getNum(p+'qD',8),C:getNum(p+'qC',8),A:getNum(p+'qA',6)},minTot:getNum(p+'GkMin',3)+getNum(p+'MvMin',30),maxTot:getNum(p+'GkMax',3)+getNum(p+'MvMax',30),gkMin:getNum(p+'GkMin',3),gkMax:getNum(p+'GkMax',3),mvMin:getNum(p+'MvMin',30),mvMax:getNum(p+'MvMax',30),lockOrder:$(p+'Lock').value==='1'};
 }
 function fillRules(p,c){
-  $(p+'Call').value=c.callSecs;$(p+'Tmo').value=c.tmo||(c.skip?'assign':'none');$(p+'First').value=c.packFirst;$(p+'Next').value=c.packNext;$(p+'Size').value=c.packSize;$(p+'Var').value=c.packVar||1;
-  L.ROLES.forEach(r=>$(p+'q'+r).value=c.quota[r]);$(p+'Min').value=c.minTot;$(p+'Max').value=c.maxTot;$(p+'GkMin').value=c.gkMin==null?3:c.gkMin;$(p+'GkMax').value=c.gkMax==null||c.gkMax>=c.maxTot?Math.max(c.gkMin||0,4):c.gkMax;$(p+'Lock').value=c.lockOrder?'1':'0';
+  $(p+'Call').value=c.callSecs;$(p+'Tmo').value=c.tmo||(c.skip?'assign':'none');$(p+'First').value=c.packFirst;$(p+'Next').value=c.packNext;$(p+'Size').value=c.packSize;$(p+'Var').value=c.packVar||1;$(p+'Uni').checked=!!c.packUniform;
+  L.ROLES.forEach(r=>$(p+'q'+r).value=c.quota[r]);$(p+'GkMin').value=c.gkMin==null?3:c.gkMin;$(p+'MvMin').value=c.mvMin!=null?c.mvMin:Math.max(0,c.minTot-(c.gkMin==null?3:c.gkMin));$(p+'MvMax').value=c.mvMax!=null?c.mvMax:Math.max(0,c.maxTot-(c.gkMin==null?3:c.gkMin));$(p+'GkMax').value=c.gkMax==null||c.gkMax>=c.maxTot?Math.max(c.gkMin||0,4):c.gkMax;$(p+'Lock').value=c.lockOrder?'1':'0';
 }
 // Controlla coerenza delle regole con il listone (e, a asta avviata, con le rose già formate)
 function checkRules(c,pl,ro){
@@ -345,11 +347,16 @@ function checkRules(c,pl,ro){
       if(ro){const mx=Math.max(0,...ro.map(x=>x.filter(p=>p.r===r).length));if(c.quota[r]<mx)return 'Una squadra ha già '+mx+' giocatori di ruolo '+r+': la quota non può scendere sotto.'}
     }
   }else{
-    if(!(c.minTot>=1)||c.maxTot<c.minTot)return 'Controlla minimo e massimo giocatori in rosa.';
-    if(!(c.gkMin>=0)||c.gkMax<c.gkMin||c.gkMin>c.maxTot)return 'Controlla minimo e massimo portieri (il massimo non può essere sotto il minimo).';
-    if(ro){const mg=Math.max(0,...ro.map(x=>x.filter(p=>p.r==='P').length));if(c.gkMax<mg)return 'Una squadra ha già '+mg+' portieri: il massimo non può scendere sotto.'}
-    if(c.maxTot*n>pl.length)return 'Il listone ha '+pl.length+' giocatori: per '+n+' rose da '+c.maxTot+' ne servono '+c.maxTot*n+'.';
-    if(ro){const mx=Math.max(0,...ro.map(x=>x.length));if(c.maxTot<mx)return 'Una squadra ha già '+mx+' giocatori: il massimo non può scendere sotto.'}
+    if(!(c.gkMin>=0)||c.gkMax<c.gkMin)return 'Controlla minimo e massimo portieri (il massimo non può essere sotto il minimo).';
+    if(!(c.mvMin>=0)||c.mvMax<c.mvMin)return 'Controlla minimo e massimo giocatori di movimento (il massimo non può essere sotto il minimo).';
+    if(c.gkMax+c.mvMax<1)return 'Indica quanti giocatori acquistare.';
+    if(ro){
+      const mg=Math.max(0,...ro.map(x=>x.filter(p=>p.r==='P').length));if(c.gkMax<mg)return 'Una squadra ha già '+mg+' portieri: il massimo non può scendere sotto.';
+      const mm=Math.max(0,...ro.map(x=>x.filter(p=>p.r!=='P').length));if(c.mvMax<mm)return 'Una squadra ha già '+mm+' giocatori di movimento: il massimo non può scendere sotto.';
+    }
+    const gp=pl.filter(p=>p.r==='P').length,mp=pl.length-gp;
+    if(c.gkMin*n>gp)return 'Nel listone ci sono solo '+gp+' portieri ma ne servono '+c.gkMin*n+'.';
+    if(c.mvMin*n>mp)return 'Nel listone ci sono solo '+mp+' giocatori di movimento ma ne servono '+c.mvMin*n+'.';
   }
   return '';
 }
@@ -948,7 +955,7 @@ function renderStatus(){
   // strumenti admin
   setIco($('bPause'),paused?'play':'pause',paused?'Riprendi':'Pausa');
   $('bPause').disabled=st.phase==='done';
-  $('bPass').disabled=!(run&&st.cur>=0);
+  $('bPass').disabled=!(run&&st.cur>=0);$('bPass').hidden=paused;   // in pausa le impostazioni prendono il posto di «Passa turno»: sempre lo stesso numero di icone
   {const done=st.phase==='done',b=$('bEnd');
     setIco(b,done?'play':'stop',done?'Riattiva asta':'Termina asta');b.classList.toggle('danger',!done);b.disabled=false}
   $('bOpt').hidden=!(isAdmin&&paused);
