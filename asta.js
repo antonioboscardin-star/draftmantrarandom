@@ -299,6 +299,7 @@ const rulesHtml=p=>`
   <label>Tempo primo giro (s)<input id="${p}First" type="number" min="5" max="600" value="25"></label>
   <label>Tempo giri successivi (s)<input id="${p}Next" type="number" min="5" max="600" value="15"></label>
   <label>Giocatori per pacchetto<input id="${p}Size" type="number" min="2" max="60" value="8"></label>
+  <label title="1 = pacchetti con FVM vicini. Più alto = pacchetti più variegati (finestra di estrazione V volte più ampia)">Varianza pacchetti (V)<input id="${p}Var" type="number" min="1" max="10" value="1"></label>
   <p class="hint">Alla scadenza viene assegnato il giocatore con FVM più alto del pacchetto. Minimo: numero di partecipanti. Il valore proposto fa sì che ogni giocatore del listone venga estratto almeno una volta.</p>
 </div>
 <div class="only-pack"><p class="hint warn" id="${p}PackWarn" hidden></p></div>
@@ -324,11 +325,11 @@ const rulesHtml=p=>`
   <p class="hint">Il <b>minimo</b> portieri serve a dimensionare il listone (tagli automatici) e riserva i posti in rosa; il <b>massimo</b> è il blocco: oltre quel numero non si possono più acquistare portieri.</p>
 </div>`;
 function readRules(p){
-  return{callSecs:getNum(p+'Call',30),tmo:$(p+'Tmo').value,skip:$(p+'Tmo').value==='assign',packFirst:getNum(p+'First',25),packNext:getNum(p+'Next',15),packSize:getNum(p+'Size',8),
+  return{callSecs:getNum(p+'Call',30),tmo:$(p+'Tmo').value,skip:$(p+'Tmo').value==='assign',packFirst:getNum(p+'First',25),packNext:getNum(p+'Next',15),packSize:getNum(p+'Size',8),packVar:Math.max(1,Math.min(10,Math.round(getNum(p+'Var',1))||1)),
     quota:{P:getNum(p+'qP',3),D:getNum(p+'qD',8),C:getNum(p+'qC',8),A:getNum(p+'qA',6)},minTot:getNum(p+'Min',28),maxTot:getNum(p+'Max',32),gkMin:getNum(p+'GkMin',3),gkMax:getNum(p+'GkMax',4),lockOrder:$(p+'Lock').value==='1'};
 }
 function fillRules(p,c){
-  $(p+'Call').value=c.callSecs;$(p+'Tmo').value=c.tmo||(c.skip?'assign':'none');$(p+'First').value=c.packFirst;$(p+'Next').value=c.packNext;$(p+'Size').value=c.packSize;
+  $(p+'Call').value=c.callSecs;$(p+'Tmo').value=c.tmo||(c.skip?'assign':'none');$(p+'First').value=c.packFirst;$(p+'Next').value=c.packNext;$(p+'Size').value=c.packSize;$(p+'Var').value=c.packVar||1;
   L.ROLES.forEach(r=>$(p+'q'+r).value=c.quota[r]);$(p+'Min').value=c.minTot;$(p+'Max').value=c.maxTot;$(p+'GkMin').value=c.gkMin==null?3:c.gkMin;$(p+'GkMax').value=c.gkMax==null||c.gkMax>=c.maxTot?Math.max(c.gkMin||0,4):c.gkMax;$(p+'Lock').value=c.lockOrder?'1':'0';
 }
 // Controlla coerenza delle regole con il listone (e, a asta avviata, con le rose già formate)
@@ -912,6 +913,7 @@ function renderStatus(){
   if(st.phase==='done')who='Asta conclusa';
   else if(st.cur>=0)who=(mine?'Tocca a te · ':'Tocca a ')+tn(st.cur);
   else if(cfg.kind==='pack')who='In attesa del pacchetto';
+  $('ttWho').textContent=st.phase==='done'?'Asta conclusa':(st.phase==='paused'?'In pausa · ':'')+(st.cur>=0?(mine?'Tocca a te':'Tocca a '+tn(st.cur)):who);
   $('stWho').textContent=who;$('stWho').dataset.tip=st.cur>=0&&st.phase!=='done'?acct(st.cur):'';
   // ordine di chiamata: colonna verticale; su mobile solo le prime 2 squadre ancora da chiamare, le altre nell'accordion
   // ordine: prima chi deve ancora chiamare in questo giro; in basso chi ha già chiamato, già nell'ordine previsto per il giro successivo
@@ -921,6 +923,15 @@ function renderStatus(){
   const nxt=L.calcOrder(cfg,D.rosters,cur0).filter(t=>st.done.includes(t));
   const list=running?[...pend,...nxt]:L.calcOrder(cfg,D.rosters,cur0);
   const vis=new Set((pend.length&&running?pend:list).slice(0,2));
+  { // tra quanti turni tocca a me (barra in alto su mobile)
+    let tm='';
+    if(me&&running&&me.team!=null){
+      const ci=st.cur>=0?list.indexOf(st.cur):-1,mi=list.indexOf(me.team);
+      if(st.cur===me.team)tm='È il tuo turno!';
+      else if(mi>=0){const d=ci>=0?mi-ci:mi+1;tm=d<=1?'Sei il prossimo':'Il tuo turno tra '+d+' turni'}
+    }
+    $('ttMe').textContent=tm;$('stMe').textContent=tm;$('stMe').classList.toggle('mine',tm==='È il tuo turno!');$('topTimer').classList.toggle('mine',!!(me&&running&&st.cur===me.team));
+  }
   row.textContent='';
   list.forEach((t,i)=>{
     const dn=running&&st.done.includes(t);
@@ -1262,8 +1273,10 @@ function updateClock(){
   const c=$('clock');c.textContent=txt;c.classList.toggle('low',low);c.classList.toggle('off',st.phase!=='running'||!has);
   const secs=(st.turnSecs||cfg.callSecs||30)*1000;
   $('tbar').style.width=has?Math.min(100,ms/secs*100)+'%':'0';
+  const tc=$('ttClk');tc.textContent=txt;$('topTimer').classList.toggle('low',low);
   const mc=$('miniClock');mc.textContent=has?txt:'';mc.classList.toggle('low',low);mc.classList.toggle('mine',!!(me&&st.cur===me.team&&st.phase==='running'));
 }
+{const sc=()=>document.body.classList.toggle('scrolled',scrollY>150);addEventListener('scroll',sc,{passive:true});sc()}
 let ac=null;
 const unlock=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}catch(e){}};
 ['pointerdown','keydown','touchstart'].forEach(e=>addEventListener(e,unlock,{passive:true}));

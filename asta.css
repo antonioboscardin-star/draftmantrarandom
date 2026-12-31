@@ -498,3 +498,28 @@ body.guest .gonly{display:none}
 .recbox{margin:10px auto;max-width:900px}
 .guestpop .row,.recbox .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}.guestpop input,.recbox input,.recbox select{min-width:0;flex:1 1 140px}
 .guestpop .hint{margin:4px 0 8px}.rcode{display:inline-block;font-size:26px;letter-spacing:6px;color:var(--accent)}
+
+/* barra turno/timer in alto: solo mobile, quando si scorre la pagina durante l'asta */
+.toptimer{display:none}
+@media (max-width:999px){
+  body[data-v=run].scrolled .toptimer{display:flex;position:fixed;top:0;left:0;right:0;z-index:65;align-items:center;justify-content:space-between;gap:12px;padding:8px 14px;background:#0a1236;border-bottom:2px solid var(--accent);box-shadow:0 6px 18px rgba(0,0,0,.45)}
+  body[data-v=run].scrolled .alertbar{top:62px}
+  body[data-v=run].scrolled .fxpick{top:140px}
+  .toptimer .tt-l{min-width:0;display:flex;flex-direction:column}
+  .toptimer .tt-l b{font-size:18px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .toptimer .tt-l small{font-size:13px;color:var(--mut,#a9bbe6);font-weight:600}
+  .toptimer .tt-c{flex:none;font-size:34px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums;color:var(--accent)}
+  .toptimer.low .tt-c{color:var(--red)}
+  .toptimer.mine{background:var(--accent);border-bottom-color:#fff}
+  .toptimer.mine .tt-l small,.toptimer.mine .tt-c,.toptimer.mine .tt-l b{color:var(--on-accent,#04122e)}
+}
+
+.stme{min-height:0;font-size:14px;font-weight:700;color:var(--accent);margin:-2px 0 4px}.stme:empty{display:none}
+@media (min-width:1000px){
+  /* colonna di destra: titolo, timer e barra restano fissi, scorre solo l'ordine di chiamata */
+  .side{max-height:calc(100vh - 20px)}
+  .side .status{display:flex;flex-direction:column;max-height:calc(100vh - 20px)}
+  .side .status .order{flex:1 1 auto;min-height:60px;overflow-y:auto;padding-right:2px}
+  .side .status .more,.side .status .ordh{flex:none}
+}
+@media (min-width:1000px){.side .status .order li{flex:none}}

@@ -170,13 +170,16 @@ export function poolFor(cfg,free,role){
 const unitCnt=(u,ext)=>u.ids.reduce((m,id)=>Math.max(m,(ext&&ext[id])||0),0);
 function shuffleIn(a,rnd){for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
 // FVM coerente: seme a sorte, `size` unità subito sopra e `size` subito sotto, `size` estratte a sorte tra queste
-function windowPick(units,size,rnd,val){
+// varianza V (1..10): la finestra è V volte più larga (V*size unità sopra e V*size sotto il seme), da cui si estraggono `size` unità
+export const clampV=v=>Math.max(1,Math.min(10,Math.round(Number(v))||1));
+function windowPick(units,size,rnd,val,V){
   units=units.slice().sort((a,b)=>val(b)-val(a));
   size=Math.min(size,units.length);if(size<=0)return[];
+  const w=size*clampV(V);
   const s=rnd(units.length),above=s,below=units.length-1-s;
-  let na=Math.min(size,above),nb=Math.min(size,below);
-  if(na<size)nb=Math.min(below,size+(size-na));
-  if(nb<size)na=Math.min(above,size+(size-nb));
+  let na=Math.min(w,above),nb=Math.min(w,below);
+  if(na<w)nb=Math.min(below,w+(w-na));
+  if(nb<w)na=Math.min(above,w+(w-nb));
   const cand=units.slice(s-na,s).concat([units[s]],units.slice(s+1,s+1+nb));
   shuffleIn(cand,rnd);return cand.slice(0,size);
 }
@@ -194,9 +197,10 @@ export function makePack(cfg,free,size,role,rnd,opt){
   size=Math.min(size,units.length);
   if(size<=0)return[];
   shuffleIn(units,rnd);   // a parità l'ordine è casuale
+  const V=clampV(opt&&opt.v!=null?opt.v:cfg.packVar);
   const val=u=>u.v/u.ids.length;
   const fin=us=>us.slice().sort((a,b)=>val(b)-val(a)).map(u=>u.ids);
-  if(!opt||!opt.ext)return fin(windowPick(units,size,rnd,val));
+  if(!opt||!opt.ext)return fin(windowPick(units,size,rnd,val,V));
   const ext=opt.ext,pc=pctScore(cfg,pool);
   const sc=u=>u.ids.reduce((s,id)=>s+(pc.get(id)||0),0)/u.ids.length;   // più alto = migliore
   const byScore=us=>us.slice().sort((a,b)=>sc(b)-sc(a)||val(b)-val(a));
@@ -213,7 +217,7 @@ export function makePack(cfg,free,size,role,rnd,opt){
   for(const c of [...tiers.keys()].sort((a,b)=>a-b)){
     const t=tiers.get(c),left=size-chosen.length;if(left<=0)break;
     if(t.length<=left){chosen=chosen.concat(t);continue}
-    if(!chosen.length){chosen=windowPick(t,left,rnd,val);break}
+    if(!chosen.length){chosen=windowPick(t,left,rnd,val,V);break}
     const mean=chosen.reduce((s,u)=>s+val(u),0)/chosen.length;   // si completa con i più vicini per FVM
     chosen=chosen.concat(t.slice().sort((a,b)=>Math.abs(val(a)-mean)-Math.abs(val(b)-mean)).slice(0,left));break;
   }
@@ -280,7 +284,7 @@ export function extractPack(cfg,st,D,now,role,rnd,ext){
     const pool=poolFor(cfg,D.free,role),units=buildUnits(cfg,pool),avg=avgUnitOf(units),slots=groupSlots(cfg,role);
     late=groupRounds(cfg,D.rosters,role,avg)<=Math.max(1,Math.ceil(slots*0.25/Math.max(1,avg)));
   }
-  const opt=ext?{ext,late}:undefined;
+  const opt=ext?{ext,late,v:cfg.packVar}:undefined;
   // il pacchetto è a sorte: se capita solo roba che nessuna squadra può prendere (es. coppie di portieri con un solo posto libero) si riestrae
   let items=[];
   for(let i=0;i<30;i++){items=makePack(cfg,D.free,cfg.packSize,role,rnd,opt);if(!items.length)return null;const o=build(items);if(o)return o}
