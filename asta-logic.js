@@ -485,6 +485,24 @@ export function undoPack(cfg,st,players,picks,round){
   const r=afterUndo(cfg,st,players,rest,removed,true);r.keys=keys;return r;
 }
 // riattiva un'asta terminata (l'ordine del giro e gli acquisti restano come sono)
+export function reopenPaused(cfg,st,players,picks){
+  if(st.phase!=='done')return null;
+  return afterUndo(cfg,st,players,picks,[],false).state;
+}
+// assegnazione estemporanea dell'admin (solo in pausa): nessun pacchetto, nessun cambio di turno
+export function adminAssign(cfg,st,players,picks,{t,id},now){
+  if(st.phase!=='paused')return{err:'Per assegnare un giocatore metti in pausa l\'asta.'};
+  const D=derive(cfg,players,picks),p=D.byId.get(id);
+  if(!p)return{err:'Giocatore non trovato.'};
+  if(D.taken.has(id))return{err:'Giocatore già assegnato.'};
+  if(!(t>=0&&t<cfg.n))return{err:'Squadra non valida.'};
+  const add=[p];
+  if(cfg.kind==='pack'&&p.p)for(const q of D.free)if(q.id!==id&&q.p===p.p)add.push(q);
+  if(!fits(cfg,D.rosters[t],add))return{err:'La rosa di questa squadra non ha posto per '+add.map(x=>x.n).join(' + ')+'.'};
+  const s=(st.sq||0)+1,key=String(s).padStart(5,'0');
+  const pick={t,ids:add.map(x=>x.id),r:0,ts:now,a:4,s};
+  return{key,pick,picks:{...picks,[key]:pick},state:{...st,sq:s,v:st.v+1}};
+}
 export function reactivate(cfg,st,players,picks,now){
   return settle(cfg,{...st,v:st.v+1,phase:'running',cur:-1,deadline:0,remain:0},derive(cfg,players,picks),now);
 }

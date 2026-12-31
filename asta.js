@@ -831,6 +831,7 @@ function render(){
   if(dead||!st||!cfg||!D)return;
   renderHeader();
   if(st.phase==='lobby'){view('lobby');renderLobby()}else{view('run');renderRun()}
+  updateNextFx();   // il conto alla rovescia sparisce subito all'arrivo del pacchetto, senza aspettare il tick
 }
 async function adminRename(t,v){
   v=String(v||'').replace(/\s+/g,' ').trim().slice(0,24);if(!v)return;
@@ -957,7 +958,7 @@ function renderStatus(){
   $('bPause').disabled=st.phase==='done';
   $('bPass').disabled=!(run&&st.cur>=0);$('bPass').hidden=paused;   // in pausa le impostazioni prendono il posto di «Passa turno»: sempre lo stesso numero di icone
   {const done=st.phase==='done',b=$('bEnd');
-    setIco(b,done?'play':'stop',done?'Riattiva asta':'Termina asta');b.classList.toggle('danger',!done);b.disabled=false}
+    setIco(b,done?'play':'stop',done?'Riapri asta':'Termina asta');b.classList.toggle('danger',!done);b.disabled=false}
   $('bOpt').hidden=!(isAdmin&&paused);
 }
 function renderCall(){
@@ -1200,7 +1201,9 @@ function renderFree(){
   const box=$('freeBody');box.textContent='';
   if(!l.length){box.append(el('div',{class:'empty',text:'Nessun giocatore libero con questi filtri.'}));return}
   l.slice(0,fMax).forEach(p=>{
-    box.append(el('div',{class:'frow'},crest(p.t,'sm',p.c),
+    const asg=isAdmin&&st.phase==='paused';
+    if(asg&&assignId===p.id){box.append(assignPanel(p))}
+    box.append(el('div',{class:'frow'+(asg?' asg':''),title:asg?'Clicca per assegnare il giocatore a una squadra':null,onclick:asg?ev=>{if(ev.target.closest('button'))return;assignId=assignId===p.id?null:p.id;assignTeam=null;renderFree()}:null},crest(p.t,'sm',p.c),
       el('div',{class:'nm'},el('div',{class:'n',text:p.n}),el('div',{class:'s'},rtag(p),el('span',{text:p.t}),...(cfg.league==='euro'&&p.c?[flag(p.c),el('span',{text:p.c})]:[]))),
       el('div',{class:'st'},
         fm?el('div',{class:'lo'},el('small',{text:'Mv'}),el('b',{text:f2(p.mv)})):null,
@@ -1259,10 +1262,10 @@ function renderHist(){
     }
     lastR=k.r;
     const names=k.ids.map(i=>{const p=D.byId.get(i);return p?p.n+' ('+p.r+', '+p.t+')':'#'+i}).join(' + ');
-    const tag={1:'CASUALE',2:'AUTO',3:'IMPORT'}[k.a];
+    const tag={1:'CASUALE',2:'AUTO',3:'IMPORT',4:'ADMIN'}[k.a];
     box.append(el('div',{class:'hrow'},el('span',{class:'no',text:'#'+k.s}),
       el('div',{},el('div',{},el('b',{text:tn(k.t),'data-tip':acct(k.t)}),' → '+names,tag?el('span',{class:'au',text:tag}):null),
-        el('div',{class:'t',text:(k.r?'Giro '+k.r+' · ':'')+(k.ts?new Date(k.ts).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}):'')})),
+        el('div',{class:'t',text:(k.a===4?'Assegnato dall\'admin · ':k.r?'Giro '+k.r+' · ':'')+(k.ts?new Date(k.ts).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}):'')})),
       canUndo?el('button',{class:'btn red sm'+(isArmC('undo'+k.k)?' armed':''),text:isArmC('undo'+k.k)?'Conferma?':'Annulla',onclick:dbl('undo'+k.k,'Annullare l\'acquisto di '+k.ids.map(i=>D.byId.get(i)?.n).join(' + ')+' ('+tn(k.t)+')?',()=>undo(k.k))}):null));
   });
 }
@@ -1404,12 +1407,32 @@ async function passTurn(){
 async function endAsta(){
   await exclusive(async()=>writeState({...st,v:st.v+1,phase:'done',cur:-1,deadline:0,remain:0}));
 }
+let assignId=null,assignTeam=null;
+function assignPanel(p){
+  const sel=el('select',{},el('option',{value:'',text:'Scegli la squadra…'}),...Array.from({length:cfg.n},(_,i)=>el('option',{value:i,text:tn(i)})));
+  if(assignTeam!=null)sel.value=assignTeam;
+  sel.onchange=()=>{assignTeam=sel.value===''?null:+sel.value;renderFree()};
+  const ok=el('button',{class:'btn sm'+(isArmC('asg')?' armed':''),text:isArmC('asg')?'Conferma?':'Assegna',
+    onclick:ev=>{if(assignTeam==null){toast('Scegli la squadra.',true);return}
+      dbl('asg','Assegnare '+p.n+' a '+tn(assignTeam)+'?',()=>assignPlayer(p.id,assignTeam))(ev)}});
+  return el('div',{class:'asgp'},el('span',{text:'Vuoi assegnare '+p.n+' a:'}),sel,ok,
+    el('button',{class:'btn sm',text:'Annulla',onclick:()=>{assignId=null;assignTeam=null;renderFree()}}));
+}
+async function assignPlayer(id,t){
+  await exclusive(async()=>{
+    if(!isAdmin||st.phase!=='paused')return;
+    const r=L.adminAssign(cfg,st,players,picks,{t,id},db.now());
+    if(r.err){toast(r.err,true);return}
+    assignId=null;assignTeam=null;
+    await writeState(r.state,{['picks/'+r.key]:r.pick});
+    toast('Giocatore assegnato a '+tn(t)+'.');
+  });
+}
 async function reactivateAsta(){
   await exclusive(async()=>{
     if(st.phase!=='done')return;
-    const ns=L.reactivate(cfg,st,players,picks,db.now());
-    if(ns.phase==='done'){toast('Nessuna squadra può più acquistare: tutte le rose sono complete.',true);return}
-    await writeState(ns);toast('Asta riattivata.');
+    const ns=L.reopenPaused(cfg,st,players,picks);if(!ns)return;
+    await writeState(ns);toast('Asta riaperta in pausa: puoi annullare un acquisto, assegnare un giocatore o cambiare le regole, poi premi Riprendi.');
   });
 }
 async function undo(key){
@@ -1562,7 +1585,7 @@ function bindUi(){
   $('bPause').onclick=togglePause;
   $('bPass').onclick=ev=>dbl('pass','Passare il turno a '+tn(st.cur)+'? Potrà chiamare nel giro successivo.',passTurn)(ev);
   const endH=dbl('end',"Terminare l'asta? Le rose restano come sono. Potrai riattivarla.",endAsta);
-  $('bEnd').onclick=ev=>st&&st.phase==='done'?reactivateAsta():endH(ev);
+  $('bEnd').onclick=ev=>st&&st.phase==='done'?dbl('reopen','Confermi di voler riaprire l\'asta (andrà in pausa)?',reactivateAsta)(ev):endH(ev);
   $('bOpt').onclick=openOptions;$('oSave').onclick=saveOptions;$('oCancel').onclick=()=>$('dlgOpt').close();
   $('bHist').onclick=e=>{e.stopPropagation();document.body.classList.toggle('hist-open')};
   $('secHist').onclick=e=>{e.stopPropagation();document.body.classList.toggle('hist-open')};

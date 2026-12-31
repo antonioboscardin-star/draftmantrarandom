@@ -531,3 +531,6 @@ body.guest .gonly{display:none}
 /* titolo dell'asta un po' più in alto: qualche pixel in più per il contenuto */
 body[data-v=run] .titlebar,body[data-v=lobby] .titlebar{margin-top:-8px;margin-bottom:10px}
 body[data-v=run] .titlebar h1,body[data-v=lobby] .titlebar h1{margin-top:-4px}
+
+.frow.asg{cursor:pointer}.frow.asg:hover{border-color:var(--acc,#4aa3ff)}
+.asgp{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;border:1px dashed var(--acc,#4aa3ff);border-radius:10px;margin:2px 0}.asgp select{max-width:100%}
