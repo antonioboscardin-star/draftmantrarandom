@@ -298,20 +298,82 @@ export function extractPack(cfg,st,D,now,role,rnd,ext){
 }
 
 /* ---------- Scelte automatiche, validazione, commit ---------- */
+
+// ---------- Completabilità delle rose ----------
+// Dopo ogni scelta deve restare possibile riempire le rose di tutte le squadre con le unità ancora libere
+// (coppie = 2 posti, singoli = 1 posto). Esempio: 10 squadre, 3 portieri a testa, 10 coppie + 10 singoli:
+// una squadra che prende due singoli lascia le altre senza singolo per completare "coppia + singolo".
+// Per ogni gruppo si cerca, con una piccola programmazione dinamica, un modo di assegnare coppie e singoli
+// a tutte le squadre rispettando minimo (da completare) e massimo (da non superare) di posti del gruppo.
+function groupNeed(cfg,roster,g){
+  if(cfg.mode==='classic'){const h=roster.filter(p=>p.r===g).length,q=Math.max(0,(cfg.quota[g]||0)-h);return{lo:q,hi:q}}
+  const hp=gkN(roster),len=roster.length;
+  if(g==='P'){
+    const mx=Math.min(cfg.gkMax,cfg.maxTot);
+    return{lo:Math.max(0,Math.min(cfg.gkMin,cfg.maxTot)-hp),hi:Math.max(0,Math.min(mx-hp,cfg.maxTot-len))};
+  }
+  const hm=len-hp,res=Math.max(0,cfg.gkMin-hp);
+  return{lo:Math.max(0,cfg.minTot-len-res),hi:Math.max(0,cfg.maxTot-Math.max(hp,cfg.gkMin)-hm)};
+}
+export function canComplete(cfg,rosters,free){
+  for(const g of packGroups(cfg)){
+    const units=buildUnits(cfg,poolFor(cfg,free,g));
+    const p=units.filter(u=>u.ids.length>=2).length,s=units.length-p;
+    if(!p)continue;   // senza coppie il problema non esiste (nei listoni attuali le coppie ci sono solo tra i portieri)
+    let dp=new Array(p+1).fill(Infinity);dp[0]=0;
+    for(const ro of rosters){
+      const {lo,hi}=groupNeed(cfg,ro,g),nd=new Array(p+1).fill(Infinity);
+      for(let A=0;A<=p;A++){
+        if(dp[A]===Infinity)continue;
+        for(let a=0;a<=Math.min(Math.floor(hi/2),p-A);a++){
+          const b=Math.max(0,lo-2*a);if(2*a+b>hi)continue;
+          if(dp[A]+b<nd[A+a])nd[A+a]=dp[A]+b;
+        }
+      }
+      dp=nd;
+    }
+    if(Math.min(...dp)>s)return false;
+  }
+  return true;
+}
+// true se, dopo la scelta di `ids` da parte di `team`, le rose restano completabili
+export function keepsCompletable(cfg,D,team,ids){
+  const idset=new Set(ids),add=D.byId?ids.map(id=>D.byId.get(id)).filter(Boolean):D.free.filter(p=>idset.has(p.id));
+  const rosters=D.rosters.map((r,t)=>t===team?r.concat(add):r);
+  return canComplete(cfg,rosters,D.free.filter(p=>!idset.has(p.id)));
+}
+// scelta che blocca le altre squadre? (solo se ne esiste un'altra che non le blocca)
+export function completeErr(cfg,st,D,team,ids){
+  if(keepsCompletable(cfg,D,team,ids)||!canComplete(cfg,D.rosters,D.free))return '';
+  const roster=D.rosters[team];let alt=false;
+  if(cfg.kind==='pack'){
+    for(const it of st.pack?st.pack.items:[]){
+      if(!itemAvail(it,D.taken)||it.join()===ids.join())continue;
+      if(fits(cfg,roster,itemPlayers(it,D.byId))&&keepsCompletable(cfg,D,team,it)){alt=true;break}
+    }
+  }else{
+    const c=D.free.filter(p=>fits(cfg,roster,[p])).sort((a,b)=>fvmOf(b,cfg.mode)-fvmOf(a,cfg.mode));
+    for(let i=0;i<c.length&&i<150;i++)if(keepsCompletable(cfg,D,team,[c[i].id])){alt=true;break}
+  }
+  return alt?'Questa scelta impedirebbe ad altre squadre di completare la rosa (restano troppe coppie o troppi singoli). Scegli un\'altra opzione.':'';
+}
 export function autoPick(cfg,st,D,team,how){
   const roster=D.rosters[team];
   if(cfg.kind==='draft'){
     // assegnazione casuale tra i primi 20 liberi per FVM
-    const c=D.free.filter(p=>fits(cfg,roster,[p])).sort((a,b)=>fvmOf(b,cfg.mode)-fvmOf(a,cfg.mode)||(b.g||0)-(a.g||0)).slice(0,20);
+    let c=D.free.filter(p=>fits(cfg,roster,[p])).sort((a,b)=>fvmOf(b,cfg.mode)-fvmOf(a,cfg.mode)||(b.g||0)-(a.g||0));
+    const cf=c.slice(0,80).filter(p=>keepsCompletable(cfg,D,team,[p.id]));
+    c=(cf.length?cf:c).slice(0,20);
     return c.length?[c[Math.floor(how()*c.length)].id]:null;
   }
-  let best=null,bv=-1;
+  let best=null,bv=-1,bestOk=null,bvOk=-1;
   for(const it of st.pack?st.pack.items:[]){
     if(!itemAvail(it,D.taken)||!fits(cfg,roster,itemPlayers(it,D.byId)))continue;
     const v=it.reduce((s,id)=>s+fvmOf(D.byId.get(id),cfg.mode),0);
     if(v>bv){bv=v;best=it}
+    if(v>bvOk&&keepsCompletable(cfg,D,team,it)){bvOk=v;bestOk=it}
   }
-  return best;
+  return bestOk||best;
 }
 export function validateCall(cfg,st,D,team,ids){
   if(st.phase!=='running')return "L'asta non è in corso.";
@@ -331,7 +393,7 @@ export function validateCall(cfg,st,D,team,ids){
     const c=counts(D.rosters[team]);pl.forEach(p=>c[p.r]++);
     const r=ROLES.find(x=>c[x]>cfg.quota[x]);return 'Limite raggiunto per il ruolo '+r+' ('+cfg.quota[r]+').';
   }
-  return '';
+  return completeErr(cfg,st,D,team,ids);
 }
 export function commitPick(cfg,st,players,picks,{t,ids,auto},now){
   const s=(st.sq||0)+1,key=String(s).padStart(5,'0');

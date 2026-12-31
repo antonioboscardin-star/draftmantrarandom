@@ -212,7 +212,9 @@ details.rcard summary small{display:block;color:var(--muted);font-weight:600;fon
 @media (max-width:999px){
   .wrap{padding-bottom:84px}
   .tabp{display:none}
-  [data-tab=call] #pCall,[data-tab=rose] #pRose,[data-tab=hist] #pHist,[data-tab=mine] #pMine,[data-tab=free] #pFree{display:block}
+  #pCall{display:block}
+  .tabp{scroll-margin-top:72px}
+  [data-tab=rose] #pRose,[data-tab=hist] #pHist,[data-tab=mine] #pMine,[data-tab=free] #pFree{display:block}
   .sectabs{display:none!important}
   #pMine,#pFree{margin-top:0}
   #pRose{margin-top:0}
@@ -523,3 +525,5 @@ body.guest .gonly{display:none}
   .side .status .more,.side .status .ordh{flex:none}
 }
 @media (min-width:1000px){.side .status .order li{flex:none}}
+
+.pkw{display:flex;flex-direction:column;gap:4px}.pkw .blk{color:var(--warn,#fbbf24);font-size:12px;font-weight:600;line-height:1.25}

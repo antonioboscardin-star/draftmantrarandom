@@ -171,7 +171,7 @@
 </section>
 
 <!-- Asta in corso -->
-<section class="view" id="vRun" data-tab="call" data-sec="rose">
+<section class="view" id="vRun" data-tab="" data-sec="rose">
   <div class="runlayout">
     <aside class="side">
       <div class="panel status" id="status">
@@ -203,9 +203,10 @@
         <div id="packArea" class="packgrid"></div>
       </section>
       <div class="sectabs" id="secTabs" role="group" aria-label="Sezioni">
+        <button type="button" data-s="free" aria-pressed="false">Listone</button>
         <button type="button" data-s="rose" aria-pressed="true">Rose</button>
         <button type="button" data-s="mine" aria-pressed="false">La mia squadra</button>
-        <button type="button" data-s="free" aria-pressed="false">Listone</button>
+        <button type="button" id="secHist" aria-pressed="false">Storico</button>
       </div>
       <section class="panel tabp" id="pRose" aria-labelledby="hRose"><div class="mhead"><h2 id="hRose">Rose</h2><button type="button" class="btn sm" id="roseAll">Espandi tutte</button></div><div id="roseList" class="roses"></div></section>
       <section class="panel tabp" id="pMine" aria-labelledby="hMine">
@@ -224,10 +225,9 @@
     </div>
   </div>
   <nav class="tabbar" aria-label="Sezioni">
-    <button data-t="call" aria-pressed="true">Chiamata</button>
-    <button data-t="mine" aria-pressed="false">Squadra</button>
     <button data-t="free" aria-pressed="false">Listone</button>
     <button data-t="rose" aria-pressed="false">Rose</button>
+    <button data-t="mine" aria-pressed="false">Squadra</button>
     <button data-t="hist" aria-pressed="false">Storico</button>
     <span class="mini-clock" id="miniClock" aria-hidden="true"></span>
   </nav>

@@ -677,6 +677,7 @@ function turnCheck(){
   }
 }
 function notifyTurn(){
+  if(matchMedia('(max-width:999px)').matches){const pc=$('pCall');if(pc)pc.scrollIntoView({behavior:'smooth',block:'start'})}   // mobile: porta in vista la Chiamata
   const secs=Math.max(1,Math.round(remaining()/1000));
   toast('Tocca a te! Hai '+secs+' secondi.');
   if(!notifOn)return;
@@ -1038,7 +1039,7 @@ function renderPack(mine){
   st.pack.items.forEach((it,i)=>{
     const pl=it.map(x=>D.byId.get(x)).filter(Boolean),avail=L.itemAvail(it,D.taken);
     const by=!avail?pickBy.get(it[0]):null;
-    const can=mine&&avail&&L.fits(cfg,ro,pl);
+    const fit=mine&&avail&&L.fits(cfg,ro,pl),blk=fit&&!rv?L.completeErr(cfg,st,D,me.team,it):'',can=fit&&!blk;
     box.append(el('div',{class:'pcard'+(avail?'':' taken')+(it.length>1?' pair':'')+(rv?' rv':''),style:rv?'--dd:'+(i*Math.min(0.06,0.6/nIt)-elapsed).toFixed(2)+'s;--df:'+(1.5+i*REV_STEP(nIt)-elapsed).toFixed(2)+'s':null},
       rv?el('div',{class:'cv'},el('img',{src:'logo.png',alt:''})):null,
       it.length>1?el('div',{class:'tg',text:'COPPIA PORTIERI · 2 giocatori in un turno'}):null,
@@ -1046,7 +1047,7 @@ function renderPack(mine){
         el('div',{class:'nb'},el('div',{class:'n',text:p.n}),el('div',{class:'s tm'},el('span',{class:'tn',text:p.t}),
           p.c?el('span',{class:'lgn'},flag(p.c),el('span',{text:p.c})):null)),
         el('div',{class:'fv'},fvOf(p),el('small',{text:fvName()}))))),
-      by?el('div',{class:'by',text:'Preso da '+tn(by.t)}):(mine&&!rv?callBtn('k'+i,it,can,it.length>1?'Pick coppia':'Pick'):null)));
+      by?el('div',{class:'by',text:'Preso da '+tn(by.t)}):(mine&&!rv?el('div',{class:'pkw'},callBtn('k'+i,it,can,it.length>1?'Pick coppia':'Pick'),blk?el('small',{class:'blk',text:'Non disponibile: bloccherebbe le altre squadre (coppie/singoli)'}):null):null)));
   });
 }
 
@@ -1557,9 +1558,10 @@ function bindUi(){
   $('bEnd').onclick=ev=>st&&st.phase==='done'?reactivateAsta():endH(ev);
   $('bOpt').onclick=openOptions;$('oSave').onclick=saveOptions;$('oCancel').onclick=()=>$('dlgOpt').close();
   $('bHist').onclick=e=>{e.stopPropagation();document.body.classList.toggle('hist-open')};
+  $('secHist').onclick=e=>{e.stopPropagation();document.body.classList.toggle('hist-open')};
   $('histClose').onclick=closeHist;
   addEventListener('keydown',e=>{if(e.key==='Escape')closeHist()});
-  document.addEventListener('click',e=>{if(document.body.classList.contains('hist-open')&&!e.target.closest('#pHist')&&!e.target.closest('#bHist'))closeHist()});
+  document.addEventListener('click',e=>{if(document.body.classList.contains('hist-open')&&!e.target.closest('#pHist')&&!e.target.closest('#bHist')&&!e.target.closest('#secHist'))closeHist()});
   $('ordMore').onclick=()=>{$('orderRow').classList.toggle('open');renderStatus()};
   let qt=null;$('q').oninput=()=>{clearTimeout(qt);qt=setTimeout(()=>{qtxt=$('q').value;showMax=60;renderCall()},120)};
   $('roseAll').onclick=()=>{
@@ -1575,7 +1577,10 @@ function bindUi(){
     document.querySelectorAll('#secTabs [data-s]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
   });
   document.querySelectorAll('.tabbar [data-t]').forEach(b=>b.onclick=()=>{
-    $('vRun').dataset.tab=b.dataset.t;
-    document.querySelectorAll('.tabbar [data-t]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+    // la Chiamata è sempre aperta; le altre sezioni si aprono sotto e si richiudono ritoccando il pulsante
+    const on=$('vRun').dataset.tab!==b.dataset.t;
+    $('vRun').dataset.tab=on?b.dataset.t:'';
+    document.querySelectorAll('.tabbar [data-t]').forEach(x=>x.setAttribute('aria-pressed',String(on&&x===b)));
+    if(on){const pn=$({free:'pFree',rose:'pRose',mine:'pMine',hist:'pHist'}[b.dataset.t]);if(pn)setTimeout(()=>pn.scrollIntoView({behavior:'smooth',block:'start'}),30)}
   });
 }
