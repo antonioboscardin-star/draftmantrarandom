@@ -228,6 +228,10 @@
   .swlbl select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
   #proposalBox h2 { font: inherit; font-size: 22px; font-weight: 700; line-height: 1.25; }
   #statsCmp .cmp { margin: 10px 0; }
+  #statsCmp .tablewrap { overflow: visible; max-height: none; border: 0; }
+  #statsCmp thead th { position: sticky; top: var(--hdrH, 56px); z-index: 4; background: var(--panel); border-bottom: 1px solid var(--line); }
+  #statsCmp .cmph .topstar { color: #4ade80; }
+  #statsCmp th.champ { box-shadow: inset 0 -2px 0 #4ade80; }
   #statsCmp table { border-collapse: collapse; width: 100%; }
   #statsCmp th, #statsCmp td { padding: 5px 10px; text-align: center; border-bottom: 1px solid var(--line, rgba(255,255,255,.1)); }
   #statsCmp td.lab, #statsCmp th.lab { text-align: left; color: var(--muted); font-weight: 400; }
@@ -2784,12 +2788,14 @@ function renderCmp() {
     if (CMP_BEST.has(k) && ok.filter(Boolean).length >= 2) { best = Math.max(...vals.filter((v, i) => ok[i])); if (vals.filter((v, i) => ok[i] && v === best).length === vals.filter((v, i) => ok[i]).length) best = null; }
     return `<tr><td class="lab">${esc(col.l)}</td>${rows.map((r, i) => { const b = best != null && ok[i] && vals[i] === best; if (b) wins[i]++; return `<td class="${b ? "best" : ""}">${col.show(r)}</td>`; }).join("")}</tr>`;
   }).join("")).join("");
-  const head = rows.map((r) => `<th><div class="cmph"><span><span class="role ${esc(r.p.role)}">${esc(r.p.role)}</span> <b>${esc(r.p.name)}</b></span><span class="muted small">${esc(r.p.team)}</span><button class="btn secondary" data-cmpx="${esc(r.p.id)}" title="Togli dal confronto">× togli</button></div></th>`).join("");
+  const topW = Math.max(...wins), champs = topW > 0 ? wins.map((w) => w === topW) : wins.map(() => false);
+  const head = rows.map((r, i) => `<th class="${champs[i] ? "champ" : ""}"><div class="cmph"><span><span class="role ${esc(r.p.role)}">${esc(r.p.role)}</span> <b>${esc(r.p.name)}</b>${champs[i] ? ' <span class="topstar" title="Il migliore tra i giocatori scelti: ' + wins[i] + ' valori migliori su ' + rows.length + ' giocatori">★</span>' : ""}</span><span class="muted small">${esc(r.p.team)}</span><button class="btn secondary" data-cmpx="${esc(r.p.id)}" title="Togli dal confronto">× togli</button></div></th>`).join("");
   box.innerHTML = `<div class="card cmp"><div class="row" style="margin:0"><h3 class="grow" style="margin:0">Confronto giocatori</h3><button class="btn secondary sm" id="cmpClear">Azzera selezione</button></div>
-    <p class="note" style="margin:4px 0 8px">★ = valore migliore tra i giocatori confrontati (più alto = meglio; prezzi, leghe e stato non sono valutati).</p>
+    <p class="note" style="margin:4px 0 8px">★ accanto al nome = il giocatore con più valori migliori. ★ nelle celle = valore migliore tra i giocatori confrontati (più alto = meglio; prezzi, leghe e stato non sono valutati).</p>
     <div class="tablewrap"><table><thead><tr><th class="lab"></th>${head}</tr></thead><tbody>${body}
     <tr class="grp"><td colspan="${rows.length + 1}">Riepilogo</td></tr><tr><td class="lab">Valori migliori</td>${wins.map((w) => `<td><b>${w}</b></td>`).join("")}</tr></tbody></table></div></div>`;
   box.classList.remove("hidden");
+  const hd = document.querySelector("header"); if (hd) box.style.setProperty("--hdrH", hd.offsetHeight + "px");
 }
 
 async function statsRowsFor(signals) {
