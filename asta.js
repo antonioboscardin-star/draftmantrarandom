@@ -639,6 +639,7 @@ function showPickFx(k){
 function updateNextFx(){
   const nx=$('fxNext'),on=st&&cfg&&cfg.kind==='pack'&&st.phase==='running'&&!st.pack&&st.nextAt;
   if(!on){nx.hidden=true;return}
+  if(db.now()>st.nextAt+2500){nx.hidden=true;return}
   const n=Math.max(1,Math.ceil((st.nextAt-db.now())/1000)),b=$('fxNum');
   if(b.textContent!==String(n)||nx.hidden){b.textContent=n;b.classList.remove('pulse');void b.offsetWidth;b.classList.add('pulse')}
   nx.hidden=false;
@@ -1222,7 +1223,6 @@ function renderFree(){
 function syncRoseBtn(){const ds=[...document.querySelectorAll('#roseList details')];$('roseAll').textContent=ds.length&&ds.every(d=>d.open)?'Comprimi tutte':'Espandi tutte'}
 function renderRose(){
   const box=$('roseList');box.textContent='';
-  if(!roseInit&&me){roseOpen.add(me.team);roseInit=true}
   (st.order.length?st.order:cfg.order).forEach(t=>{
     const ro=D.rosters[t].slice().sort((a,b)=>L.ROLES.indexOf(a.r)-L.ROLES.indexOf(b.r)||fvOf(b)-fvOf(a));
     const c=L.counts(ro);
@@ -1310,7 +1310,7 @@ function tick(){
   if(++alertT%4===0){alertCheck();if(isAdmin&&(st.phase==='running'||st.phase==='paused')&&!wl&&Date.now()>=wlNext){wlNext=Date.now()+5000;wakeOn()}else if(isAdmin&&st.phase==='done')releaseWake()}
   if(isAdmin&&cfg.kind==='pack'&&st.phase==='running'&&!st.pack){
     if(cfg.autoPack&&(st.packNo||0)>=1){
-      if(!st.nextAt&&autoKey!==st.v){autoKey=st.v;exclusive(async()=>{if(st.phase==='running'&&!st.pack&&!st.nextAt)await writeState({...st,v:st.v+1,nextAt:db.now()+3000})})}
+      if(!st.nextAt&&autoKey!==st.v&&autoBlock!==st.v){autoKey=st.v;exclusive(async()=>{if(st.phase==='running'&&!st.pack&&!st.nextAt)await writeState({...st,v:st.v+1,nextAt:db.now()+3000})})}
       else if(st.nextAt&&db.now()>=st.nextAt&&autoKey2!==st.v){autoKey2=st.v;extractPack()}
     }else if(st.nextAt&&autoKey!==st.v){autoKey=st.v;exclusive(async()=>{const {nextAt,...s}=st;await writeState({...s,v:st.v+1})})}
   }
@@ -1377,6 +1377,8 @@ async function doCall(ids){
   schedule();
   try{await db.set(AR()+'/calls/'+me.team,{u:db.uid,ids,n})}catch(e){clearTimeout(pendingCall.t);pendingCall=null;toast('Invio non riuscito: '+e.message,true);schedule()}
 }
+const resetMine=()=>{if(mtTeam!=null){mtTeam=null;if(cfg&&D&&st)renderMine()}};
+let autoBlock=-1;
 async function extractPack(){
   await exclusive(async()=>{
     if(st.phase!=='running'||st.pack)return;
@@ -1385,7 +1387,9 @@ async function extractPack(){
     if(packRole==='rnd')cand=shuffle(L.packRoles(cfg,D));
     let ns=null,used='';
     for(const r of cand){ns=L.extractPack(cfg,st,D,db.now(),r,rnd,ext);if(ns){used=r;break}}
-    if(!ns){toast("Nessuna squadra può scegliere da questo pacchetto: cambia tipo o termina l'asta.",true);return}
+    if(!ns){
+      if(st.nextAt){const {nextAt,...s0}=st;autoBlock=st.v+1;await writeState({...s0,v:st.v+1})}  // niente più conto alla rovescia bloccato
+      toast("Nessuna squadra può scegliere da questo pacchetto: cambia tipo o termina l'asta.",true);return}
     delete ns.nextAt;if(ns.deadline)ns.deadline+=Math.round(REV_N(ns.pack.items.length)*1000); // il tempo di scelta parte a carte scoperte
     await writeState(ns);
     {const e2={...ext},ch=L.bumpExt(e2,ns.pack.items);ext=e2;db.update(AR()+'/ext',ch).catch(()=>{})}
@@ -1591,11 +1595,8 @@ function bindUi(){
   const endH=dbl('end',"Terminare l'asta? Le rose restano come sono. Potrai riattivarla.",endAsta);
   $('bEnd').onclick=ev=>st&&st.phase==='done'?dbl('reopen','Confermi di voler riaprire l\'asta (andrà in pausa)?',reactivateAsta)(ev):endH(ev);
   $('bOpt').onclick=openOptions;$('oSave').onclick=saveOptions;$('oCancel').onclick=()=>$('dlgOpt').close();
-  $('bHist').onclick=e=>{e.stopPropagation();document.body.classList.toggle('hist-open')};
-  $('secHist').onclick=e=>{e.stopPropagation();document.body.classList.toggle('hist-open')};
-  $('histClose').onclick=closeHist;
-  addEventListener('keydown',e=>{if(e.key==='Escape')closeHist()});
-  document.addEventListener('click',e=>{if(document.body.classList.contains('hist-open')&&!e.target.closest('#pHist')&&!e.target.closest('#bHist')&&!e.target.closest('#secHist'))closeHist()});
+  $('bHist').onclick=()=>{$('secHist').click();setTimeout(()=>{const p=$('pHist');p&&p.scrollIntoView({behavior:'smooth',block:'start'})},30)};
+  $('histClose').onclick=()=>{const m=document.querySelector('.tabbar [data-t=hist]');if(m&&m.offsetParent)m.click();else document.querySelector('#secTabs [data-s=rose]').click()};
   $('ordMore').onclick=()=>{$('orderRow').classList.toggle('open');renderStatus()};
   let qt=null;$('q').oninput=()=>{clearTimeout(qt);qt=setTimeout(()=>{qtxt=$('q').value;showMax=60;renderCall()},120)};
   $('roseAll').onclick=()=>{
@@ -1607,12 +1608,14 @@ function bindUi(){
   $('fq').oninput=()=>{fq=$('fq').value;fMax=40;renderFree()};
   $('fSort').onchange=()=>{fSort=$('fSort').value;fMax=40;renderFree()};
   document.querySelectorAll('#secTabs [data-s]').forEach(b=>b.onclick=()=>{
+    if(b.dataset.s!=='mine')resetMine();
     $('vRun').dataset.sec=b.dataset.s;
     document.querySelectorAll('#secTabs [data-s]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
   });
   document.querySelectorAll('.tabbar [data-t]').forEach(b=>b.onclick=()=>{
     // la Chiamata è sempre aperta; le altre sezioni si aprono sotto e si richiudono ritoccando il pulsante
     const on=$('vRun').dataset.tab!==b.dataset.t;
+    if(!(on&&b.dataset.t==='mine'))resetMine();
     $('vRun').dataset.tab=on?b.dataset.t:'';
     document.querySelectorAll('.tabbar [data-t]').forEach(x=>x.setAttribute('aria-pressed',String(on&&x===b)));
     if(on){const pn=$({free:'pFree',rose:'pRose',mine:'pMine',hist:'pHist'}[b.dataset.t]);if(pn)setTimeout(()=>pn.scrollIntoView({behavior:'smooth',block:'start'}),30)}
