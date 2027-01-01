@@ -32,8 +32,10 @@
   .badge.Mantra { color: var(--accent2); border-color: var(--accent2); }
   :root { --el: #c084fc; }
   .badge.EL { color: var(--el); border-color: var(--el); background: rgba(192,132,252,.12); }
-  .stats th:first-child, .stats td:first-child { position: sticky; left: 0; background: var(--bg); border-right: 1px solid var(--line); z-index: 1; }
-  .stats th:first-child { background: var(--panel); z-index: 3; }
+  .stats th:nth-child(-n+2), .stats td:nth-child(-n+2) { position: sticky; left: 0; background: var(--bg); border-right: 1px solid var(--line); z-index: 1; }
+  .stats th:nth-child(-n+2) { background: var(--panel); z-index: 3; }
+  .stats th:nth-child(2), .stats td:nth-child(2) { left: 30px; }
+  .stats th.sel, .stats td.sel { min-width: 30px; width: 30px; }
   .stats .unavail td:first-child { opacity: 1; }
   .stats .unavail td:first-child .nmw { opacity: .5; }
   .mfull { white-space: normal; font-size: 12px; line-height: 1.3; min-width: 110px; display: inline-block; }
@@ -225,6 +227,17 @@
   .swlbl { position: relative; display: inline-block; cursor: pointer; }
   .swlbl select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
   #proposalBox h2 { font: inherit; font-size: 22px; font-weight: 700; line-height: 1.25; }
+  #statsCmp .cmp { margin: 10px 0; }
+  #statsCmp table { border-collapse: collapse; width: 100%; }
+  #statsCmp th, #statsCmp td { padding: 5px 10px; text-align: center; border-bottom: 1px solid var(--line, rgba(255,255,255,.1)); }
+  #statsCmp td.lab, #statsCmp th.lab { text-align: left; color: var(--muted); font-weight: 400; }
+  #statsCmp tr.grp td { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding-top: 12px; border-bottom: 0; }
+  #statsCmp td.best { background: rgba(74,222,128,.18); font-weight: 700; box-shadow: inset 0 0 0 1px rgba(74,222,128,.45); }
+  #statsCmp td.best::after { content: " ★"; color: #4ade80; font-size: 11px; }
+  #statsCmp .cmph { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  #statsCmp .cmph button { font-size: 11px; padding: 1px 6px; }
+  #statsRows td.sel, #statsHead th.sel { width: 26px; padding-left: 6px; padding-right: 2px; }
+  #statsRows tr.picked { outline: 1px solid rgba(74,222,128,.5); }
   .swlbl span { border-bottom: 1px dashed var(--muted, #8aa); }
   .cap.vice { opacity: .8; font-size: 12px; border: 1px solid currentColor; border-radius: 4px; padding: 0 3px; }
   .cvb { white-space: nowrap; margin-left: 4px; }
@@ -431,6 +444,7 @@
       </div>
     </div>
     <div id="statsBanner"></div>
+    <div id="statsCmp" class="hidden"></div>
     <div class="tablewrap"><table class="stats">
       <thead id="statsHead"></thead>
       <tbody id="statsRows"></tbody>
@@ -1806,6 +1820,26 @@ $("btnDelTeam").addEventListener("click", async () => {
     await loadTeams(); renderTeams(); msg("Squadra eliminata.");
   } catch (e) { msg("Eliminazione non riuscita: " + e.message, "err"); }
 });
+// Confronto con l'ultimo calcolo salvato: se la formazione cambia, produce una nota (salvata dentro lastProposal); se non cambia, resta l'ultima nota.
+function changeNoteOf(prev, result) {
+  if (!prev || !Array.isArray(prev.lineupIds) || !Array.isArray(prev.benchIds)) return prev && prev.changeNote ? prev.changeNote : null;
+  const pn = new Map(), nn = new Map();
+  prev.lineupIds.forEach((id, i) => pn.set(id, prev.lineup && prev.lineup[i])); prev.benchIds.forEach((id, i) => pn.set(id, prev.bench && prev.bench[i]));
+  result.lineup.concat(result.bench).forEach((p) => nn.set(p.id, p.name));
+  const nm = (id) => nn.get(id) || pn.get(id) || id;
+  const nl = result.lineup.map((p) => p.id), nb = result.bench.map((p) => p.id);
+  const inL = nl.filter((id) => !prev.lineupIds.includes(id)), outL = prev.lineupIds.filter((id) => !nl.includes(id));
+  const inB = nb.filter((id) => !prev.benchIds.includes(id)), outB = prev.benchIds.filter((id) => !nb.includes(id));
+  const lines = [];
+  if (String(prev.module || "") !== String(result.module || "")) lines.push(`Modulo: da ${prev.module} a ${result.module}.`);
+  if (inL.length || outL.length) lines.push(`Titolari: ${inL.length ? "entrano " + inL.map(nm).join(", ") : "nessun ingresso"}${outL.length ? "; escono " + outL.map(nm).join(", ") : ""}.`);
+  if (inB.length || outB.length) lines.push(`Panchina: ${inB.length ? "entrano " + inB.map(nm).join(", ") : "nessun ingresso"}${outB.length ? "; escono " + outB.map(nm).join(", ") : ""}.`);
+  else if (nb.join() !== prev.benchIds.join()) lines.push("Panchina: cambiato l'ordine.");
+  const cap = result.captain ? result.captain.id : null, vice = result.viceCaptain ? result.viceCaptain.id : null;
+  if ((prev.captainId || null) !== cap) lines.push(`Capitano: da ${prev.captain || "–"} a ${result.captain ? result.captain.name : "–"}.`);
+  if ((prev.viceCaptainId || null) !== vice) lines.push(`Vicecapitano: da ${prev.viceCaptain || "–"} a ${result.viceCaptain ? result.viceCaptain.name : "–"}.`);
+  return lines.length ? { at: Date.now(), lines } : prev.changeNote || null;
+}
 const lastProposalOf = (result) => ({
   createdAt: serverTimestamp(), type: result.type, module: result.module, totalEv: result.totalEv,
   lineup: result.lineup.map((p) => p.name), bench: result.bench.map((p) => p.name),
@@ -1815,6 +1849,7 @@ const lastProposalOf = (result) => ({
   viceCaptainId: result.viceCaptain ? result.viceCaptain.id : null,
   lineupIds: result.lineup.map((p) => p.id), benchIds: result.bench.map((p) => p.id),
   edited: !!result.edited,
+  changeNote: result.changeNote || null,
 });
 $("btnOptAll").addEventListener("click", async () => {
   if (!state.teams.length) return msg("Non ci sono squadre.", "err");
@@ -1834,6 +1869,7 @@ $("btnOptAll").addEventListener("click", async () => {
         if (roster.length < 25) throw new Error("rosa con meno di 25 giocatori presenti nel listone");
         const result = proposeLineup(team.leagueType, roster, signals, { ...fvOpts(), euro, dFactor: team.leagueType === "Classic" && !!team.dFactor });
         if (result.error) throw new Error(result.error);
+        result.changeNote = changeNoteOf(team.lastProposal, result);
         batch.update(doc(db, "users", state.user.uid, "teams", team.id), { lastProposal: lastProposalOf(result) });
         ok.push(team);
       } catch (e) { ko.push(`${team.leagueName}: ${e.message}`); }
@@ -2060,6 +2096,7 @@ async function propose(team, refresh, popts = {}) {
         }
       }
     }
+    result.changeNote = keepSaved || (lp && lp.edited) ? (lp && lp.changeNote) || null : changeNoteOf(lp, result);
     const srcT = (signals.sourceTimes && (euro ? signals.sourceTimes.euro : signals.sourceTimes.lineups)) || signals.fetchedAt;
     const ageH = srcT ? (Date.now() - srcT) / 3600000 : null;
     const meta = {
@@ -2268,6 +2305,7 @@ function renderProposal(team, { result, meta }) {
         : pill("lineups", "Probabili formazioni", meta.counts.lineups) + pill("xg", "xG/xA (FotMob)", meta.counts.xg) + pill("table", "Classifica (FotMob)", meta.counts.table) + pill("matches", "Partite", meta.counts.matches)}</div>
     </div>
     ${result.warnings.length ? `<div class="banner warn"><b>Attenzione:</b><br>${result.warnings.map(esc).join("<br>")}</div>` : ""}
+    ${result.changeNote && Array.isArray(result.changeNote.lines) && result.changeNote.lines.length ? `<div class="banner warn changenote"><b>Variazione rispetto al calcolo precedente${result.changeNote.at ? " (" + esc(new Date(result.changeNote.at).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })) + ")" : ""}:</b><br>${result.changeNote.lines.map(esc).join("<br>")}</div>` : ""}
     <div class="lu" style="width:${meta.euro ? 600 : 480}px">
     ${siteCompareHtml(team, result)}
     <div id="lineupArea">
@@ -2731,7 +2769,28 @@ const ST_COLS = [
   { k: "xad", l: "xA−Ass.", t: "num", get: (r) => r.xad, show: (r) => `<span class="${r.xad > 0 ? "up" : r.xad < 0 ? "down" : ""}">${signed(r.xad)}</span>`, title: "Positivo = ha servito meno assist del previsto" },
   { k: "fv", l: "FV", t: "num", get: (r) => r.s.fv, show: (r) => `<span class="ev">${fmt(r.s.fv)}</span>`, title: "Fanta Valore: (forma + correzione xG/xA) × difficoltà × campo" },
 ];
-const stState = { sort: "fmSeason", dir: -1, wired: false, cache: null };
+const stState = { sort: "fmSeason", dir: -1, wired: false, cache: null, sel: [] };
+// Confronto 2-3 giocatori: evidenzia il valore migliore (il più alto) dove "più alto = meglio"
+const CMP_GROUPS = [["Fantamedia e forma", ["fmExp", "fmSeason", "fmLast5", "form", "fv"]], ["Titolarità", ["titExp", "titSeason", "titLast5", "prob"]], ["Gol e assist", ["penProb", "xg", "goals", "xa", "assists"]], ["Prossima partita", ["match", "diff", "field"]], ["Altro", ["leghe", "status", "pma", "pfc"]]];
+const CMP_BEST = new Set(["fmExp", "fmSeason", "fmLast5", "form", "fv", "titExp", "titSeason", "titLast5", "prob", "penProb", "xg", "goals", "xa", "assists", "diff", "field"]);
+function renderCmp() {
+  const box = $("statsCmp"), rows = stState.sel.map((id) => stState.cache.rows.find((r) => r.p.id === id)).filter(Boolean);
+  if (rows.length < 2) { box.classList.add("hidden"); box.innerHTML = rows.length ? `<div class="note">Spunta un altro giocatore (fino a 3) per confrontarli.</div>` : ""; if (rows.length) box.classList.remove("hidden"); return; }
+  const wins = rows.map(() => 0);
+  const body = CMP_GROUPS.map(([g, keys]) => `<tr class="grp"><td colspan="${rows.length + 1}">${esc(g)}</td></tr>` + keys.map((k) => {
+    const col = ST_COLS.find((c) => c.k === k); if (!col) return "";
+    const vals = rows.map((r) => col.get(r)), ok = vals.map((v) => typeof v === "number" && Number.isFinite(v));
+    let best = null;
+    if (CMP_BEST.has(k) && ok.filter(Boolean).length >= 2) { best = Math.max(...vals.filter((v, i) => ok[i])); if (vals.filter((v, i) => ok[i] && v === best).length === vals.filter((v, i) => ok[i]).length) best = null; }
+    return `<tr><td class="lab">${esc(col.l)}</td>${rows.map((r, i) => { const b = best != null && ok[i] && vals[i] === best; if (b) wins[i]++; return `<td class="${b ? "best" : ""}">${col.show(r)}</td>`; }).join("")}</tr>`;
+  }).join("")).join("");
+  const head = rows.map((r) => `<th><div class="cmph"><span><span class="role ${esc(r.p.role)}">${esc(r.p.role)}</span> <b>${esc(r.p.name)}</b></span><span class="muted small">${esc(r.p.team)}</span><button class="btn secondary" data-cmpx="${esc(r.p.id)}" title="Togli dal confronto">× togli</button></div></th>`).join("");
+  box.innerHTML = `<div class="card cmp"><div class="row" style="margin:0"><h3 class="grow" style="margin:0">Confronto giocatori</h3><button class="btn secondary sm" id="cmpClear">Azzera selezione</button></div>
+    <p class="note" style="margin:4px 0 8px">★ = valore migliore tra i giocatori confrontati (più alto = meglio; prezzi, leghe e stato non sono valutati).</p>
+    <div class="tablewrap"><table><thead><tr><th class="lab"></th>${head}</tr></thead><tbody>${body}
+    <tr class="grp"><td colspan="${rows.length + 1}">Riepilogo</td></tr><tr><td class="lab">Valori migliori</td>${wins.map((w) => `<td><b>${w}</b></td>`).join("")}</tr></tbody></table></div></div>`;
+  box.classList.remove("hidden");
+}
 
 async function statsRowsFor(signals) {
   const c = stState.cache;
@@ -2787,11 +2846,12 @@ function renderStatsTable() {
   const lgMap = leaguesByPlayer();
   stState.cache.rows.forEach((r) => { r.lg = lgMap.get(r.p.id) || []; });
   const rows = statsSorted(statsFiltered(stState.cache.rows));
-  $("statsHead").innerHTML = `<tr>${ST_COLS.map((c) => `<th class="sortable ${c.t === "num" ? "num" : ""} ${c.k === stState.sort ? "sorted" : ""}" data-k="${c.k}" ${c.tip ? `data-tip="${esc(c.tip)}"` : `title="${esc((c.title || c.l) + " — clic per ordinare")}"`}>${esc(c.l)}${c.k === stState.sort ? (stState.dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr>`;
-  $("statsRows").innerHTML = rows.map((r) => `<tr class="${r.s.available ? "" : "unavail"}">${ST_COLS.map((c) => `<td class="${c.t === "num" ? "num" : ""} ${c.cls || ""}">${c.show(r)}</td>`).join("")}</tr>`).join("")
-    || `<tr><td colspan="${ST_COLS.length}" class="muted">Nessun giocatore con questi filtri.</td></tr>`;
+  $("statsHead").innerHTML = `<tr><th class="sel" title="Spunta da 2 a 3 giocatori per confrontarli"></th>${ST_COLS.map((c) => `<th class="sortable ${c.t === "num" ? "num" : ""} ${c.k === stState.sort ? "sorted" : ""}" data-k="${c.k}" ${c.tip ? `data-tip="${esc(c.tip)}"` : `title="${esc((c.title || c.l) + " — clic per ordinare")}"`}>${esc(c.l)}${c.k === stState.sort ? (stState.dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr>`;
+  $("statsRows").innerHTML = rows.map((r) => `<tr class="${r.s.available ? "" : "unavail"} ${stState.sel.includes(r.p.id) ? "picked" : ""}"><td class="sel"><input type="checkbox" data-cmp="${esc(r.p.id)}" aria-label="Confronta ${esc(r.p.name)}" ${stState.sel.includes(r.p.id) ? "checked" : ""} ${!stState.sel.includes(r.p.id) && stState.sel.length >= 3 ? "disabled" : ""}></td>${ST_COLS.map((c) => `<td class="${c.t === "num" ? "num" : ""} ${c.cls || ""}">${c.show(r)}</td>`).join("")}</tr>`).join("")
+    || `<tr><td colspan="${ST_COLS.length + 1}" class="muted">Nessun giocatore con questi filtri.</td></tr>`;
   $("statsCount").textContent = `(${rows.length} di ${stState.cache.rows.length})`;
-  document.querySelectorAll("#statsHead th").forEach((th) => th.addEventListener("click", () => {
+  renderCmp();
+  document.querySelectorAll("#statsHead th[data-k]").forEach((th) => th.addEventListener("click", () => {
     const k = th.dataset.k, col = ST_COLS.find((c) => c.k === k);
     if (stState.sort === k) stState.dir = -stState.dir; else { stState.sort = k; stState.dir = col.t === "num" ? -1 : 1; }
     renderStatsTable();
@@ -2803,6 +2863,19 @@ function wireStats() {
   stState.wired = true;
   ["stSearch", "stMinSeason", "stMinLast5", "stMinTit"].forEach((id) => $(id).addEventListener("input", renderStatsTable));
   ["stTeam", "stRole", "stMantra", "stAvail", "stXg", "stLeague"].forEach((id) => $(id).addEventListener("change", renderStatsTable));
+  $("statsRows").addEventListener("change", (e) => {
+    const cb = e.target.closest("input[data-cmp]"); if (!cb) return;
+    const id = cb.dataset.cmp, i = stState.sel.indexOf(id);
+    if (cb.checked && i < 0 && stState.sel.length < 3) stState.sel.push(id); else if (!cb.checked && i >= 0) stState.sel.splice(i, 1);
+    renderStatsTable();
+  });
+  $("statsCmp").addEventListener("click", (e) => {
+    const x = e.target.closest("button[data-cmpx]");
+    if (x) stState.sel = stState.sel.filter((id) => id !== x.dataset.cmpx);
+    else if (e.target.closest("#cmpClear")) stState.sel = [];
+    else return;
+    renderStatsTable();
+  });
   $("stReset").addEventListener("click", () => {
     ["stSearch", "stMinSeason", "stMinLast5", "stMinTit"].forEach((id) => ($(id).value = ""));
     ["stTeam", "stRole", "stMantra", "stAvail", "stXg", "stLeague"].forEach((id) => ($(id).value = ""));
