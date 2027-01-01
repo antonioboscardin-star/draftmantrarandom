@@ -1085,39 +1085,44 @@ function renderMine(){
     el('span',{class:'chipk'},fvName()+' totale',el('b',{text:L.teamValue(cfg,ro)})),
     fm?el('span',{class:'chipk'},'Fm somma',el('b',{text:f2(ro.reduce((s,p)=>s+(p.mf||0),0))})):null));
   if(!ro.length){box.append(el('div',{class:'empty',text:'Nessun acquisto per ora.'}));return}
-  // Top 11
+  // Top 11 (disposta come su un campo)
   const t=L.top11(cfg,ro,fm);
+  let t11=null;
   if(t){
-    const tt=el('div',{class:'t11'},el('div',{class:'th'},el('h3',{text:'TOP 11 · '+t.module}),el('span',{text:'ottimizzata su '+(fm?'Fm (fantamedia)':fvName())+' · totale '+(fm?f2(t.total):t.total)})));
-    t.rows.forEach(r=>tt.append(el('div',{class:'row'},el('span',{class:'sl',text:r.slot}),
-      el('div',{class:'nm'},r.p.n,el('small',{},r.p.t,...(cfg.league==='euro'&&r.p.c?[' · ',flag(r.p.c),' '+r.p.c]:[]))),
-      el('span',{class:'vv',text:fm?f2(r.v):r.v}))));
-    if(t.missing>0)tt.append(el('div',{class:'warn',text:'Rosa incompleta: mancano '+t.missing+' giocatori per coprire tutti i ruoli del modulo.'}));
-    box.append(tt);
+    t11=el('div',{class:'t11'},el('div',{class:'th'},el('h3',{text:'TOP 11 · '+t.module}),el('span',{text:'ottimizzata su '+(fm?'Fm (fantamedia)':fvName())+' · totale '+(fm?f2(t.total):t.total)})));
+    const pitch=el('div',{class:'pitch'},el('div',{class:'pl pbox top'}),el('div',{class:'pl pbox bot'}),el('div',{class:'pl mid'}),el('div',{class:'pl circ'}));
+    L.top11Layout(cfg,t).slice().reverse().forEach(line=>{
+      const ln=el('div',{class:'pline'});
+      line.forEach(s=>ln.append(s.p
+        ?el('div',{class:'pp',title:s.p.n+' · '+s.p.t},el('span',{class:'ps',text:s.slot}),el('b',{class:'pn',text:s.p.n}),el('small',{text:fm?f2(s.v):s.v}))
+        :el('div',{class:'pp empty'},el('span',{class:'ps',text:s.slot}),el('b',{class:'pn',text:'—'}))));
+      pitch.append(ln);
+    });
+    t11.append(pitch);
+    if(t.missing>0)t11.append(el('div',{class:'warn',text:'Rosa incompleta: mancano '+t.missing+' giocatori per coprire tutti i ruoli del modulo.'}));
   }
   // conteggi
   const byRole=new Map(),byTeam=new Map(),byLg=new Map();
   ro.forEach(p=>{
-    const k=L.RNAME[p.r];byRole.set(k,{n:(byRole.get(k)?.n||0)+1});
     byTeam.set(p.t,{n:(byTeam.get(p.t)?.n||0)+1,c:cfg.league==='euro'?p.c:''});
-    if(cfg.league==='euro'&&p.c)byLg.set(p.c,{n:(byLg.get(p.c)?.n||0)+1,c:p.c});
   });
   const trow=(lab,n,cls,extra)=>el('div',{class:'tr'+(cls?' '+cls:'')+(n?'':' z')},lab,extra||null,el('b',{text:n||'-'}));
-  const roleBox=el('div',{class:'mbox'},el('h3',{text:mantra?'Giocatori per ruolo Mantra':'Giocatori per ruolo'}));
-  const rt=el('div',{class:'ttab'});
+  const roleBox=el('div',{class:'mbox mroles'},el('h3',{text:mantra?'Giocatori per ruolo Mantra':'Giocatori per ruolo'}));
+  let cells;
   if(!mantra){
-    L.ROLES.forEach(r=>rt.append(trow(el('span',{class:'tk '+r,text:r}),c[r],'',el('small',{class:'qt',text:'/'+cfg.quota[r]}))));
+    cells=L.ROLES.map(r=>[r,c[r]+'/'+cfg.quota[r],r,c[r]]);
   }else{
     const mr=new Map();ro.forEach(p=>L.mantraRoles(p).forEach(x=>mr.set(x,(mr.get(x)||0)+1)));
     const ord=['Por','Dd','Ds','Dc','B','E','M','C','W','T','A','Pc'];
-    [...new Set([...ord,...mr.keys()])].forEach(k=>rt.append(trow(el('span',{class:'tk',text:k}),mr.get(k)||0)));
-    rt.append(el('div',{class:'lgh',text:'Un multiruolo conta in ogni suo ruolo.'}));
+    cells=[...new Set([...ord,...mr.keys()])].map(k=>[k,String(mr.get(k)||0),'',mr.get(k)||0]);
   }
-  roleBox.append(rt);
-  const grid=el('div',{class:'mgrid two'},roleBox);
-  const teamBox=el('div',{class:'mbox'},el('h3',{text:'Giocatori per squadra reale'}));
+  const rg=el('div',{class:'rgrid',style:'grid-template-columns:repeat('+(mantra?6:cells.length)+',minmax(0,1fr))'});
+  cells.forEach(([k,v,cl,n])=>rg.append(el('div',{class:'rc'+(n?'':' z')},el('span',{class:'tk '+cl,text:k}),el('b',{text:v}))));
+  roleBox.append(rg);
+  if(mantra)roleBox.append(el('div',{class:'lgh',text:'Un multiruolo conta in ogni suo ruolo.'}));
+  const teamBox=el('div',{class:'mbox mteams'},el('h3',{text:'Giocatori per squadra reale'}));
   const tt2=el('div',{class:'ttab'});
-  const teamRows=ents=>ents.sort((x,y)=>y[1].n-x[1].n||x[0].localeCompare(y[0])).map(([k,v])=>trow(el('span',{class:'tm'},crest(k,'sm',v.c),el('span',{class:'tmn2',text:k})),v.n));
+  const teamRows=ents=>ents.sort((x,y)=>y[1].n-x[1].n||x[0].localeCompare(y[0])).map(([k,v])=>trow(el('span',{class:'tm'},crest(k,'sm',v.c),el('span',{class:'tmn2',title:k,text:k.slice(0,3).toUpperCase()})),v.n));
   if(cfg.league==='euro'){
     const lgs=new Map();
     byTeam.forEach((v,k)=>{const g=v.c||'Altro';if(!lgs.has(g))lgs.set(g,{n:0,t:[]});const o=lgs.get(g);o.n+=v.n;o.t.push([k,v])});
@@ -1128,8 +1133,7 @@ function renderMine(){
       tt2.append(d);
     });
   }else teamRows([...byTeam.entries()]).forEach(r=>tt2.append(r));
-  teamBox.append(tt2);grid.append(teamBox);
-  box.append(grid);
+  teamBox.append(tt2);
   // rosa completa
   const rose=el('div',{class:'mbox mrose rb'},el('h3',{text:'Rosa completa'}));
   L.ROLES.forEach(r=>{
@@ -1138,7 +1142,7 @@ function renderMine(){
     g.forEach(p=>rose.append(el('div',{class:'pr'},el('span',{},crest(p.t,'xs',p.c),rtag(p),p.n,el('small',{class:'tmn',text:' · '+p.t})),
       el('b',{text:fm?f2(p.mf)+' · '+fvOf(p):fvOf(p)}))));
   });
-  box.append(rose);
+  box.append(el('div',{class:'mlay'},rose,el('div',{class:'mright'},roleBox,teamBox,t11)));
 }
 function freeList(){
   const q=fq.trim().toLowerCase(),mant=cfg.mode==='mantra';

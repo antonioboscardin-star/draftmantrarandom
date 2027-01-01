@@ -677,6 +677,20 @@ export const MANTRA_MODULES=[
   ['4-4-1-1',['Por',...T4,'M','C','E/W','E/W','T/A','A/Pc']],
   ['4-2-3-1',['Por',...T4,'M','M/C','W/T','T','W/A','A/Pc']],
 ];
+// disposizione in campo: righe dal portiere all'attacco, ogni posto con il giocatore o null se scoperto
+export function top11Layout(cfg,t){
+  if(!t)return[];
+  const parts=t.module.split('-').map(Number);
+  if(cfg.mode!=='mantra'){
+    const [d,c,a]=parts;
+    return [['P',1],['D',d],['C',c],['A',a]].map(([r,n])=>{const g=t.rows.filter(x=>x.slot===r);return Array.from({length:n},(_,i)=>g[i]?{slot:r,p:g[i].p,v:g[i].v}:{slot:r,p:null})});
+  }
+  const m=MANTRA_MODULES.find(x=>x[0]===t.module);if(!m)return[];
+  const slots=m[1],byK=new Map(t.rows.map(x=>[x.k,x]));
+  const out=[];let k=0;
+  for(const n of [1,...parts]){const ln=[];for(let i=0;i<n;i++,k++){const x=byK.get(k);ln.push(x?{slot:slots[k],p:x.p,v:x.v}:{slot:slots[k],p:null})}out.push(ln)}
+  return out;
+}
 export const mantraRoles=p=>String(p.rm||'').split(/[;,\/\s]+/).map(x=>x.trim()).filter(Boolean).map(x=>x.charAt(0).toUpperCase()+x.slice(1).toLowerCase());
 const slotOk=(slot,roles)=>slot.split('/').some(x=>roles.includes(x));
 export function hasFm(players){return players.some(p=>p.mf>0)}
@@ -718,7 +732,7 @@ export function top11(cfg,roster,useFm){
     let bm=null;
     for(const [mask,st] of dp){const c=popcount(mask);if(!bm||c>bm.c||(c===bm.c&&(st.t>bm.st.t+1e-9||(Math.abs(st.t-bm.st.t)<=1e-9&&st.tt>bm.st.tt))))bm={c,st}}
     if(!bm)continue;
-    const rows=bm.st.as.sort((a,b)=>a[0]-b[0]).map(([k,i])=>({slot:slots[k],p:pl[i].p,v:val(pl[i].p)}));
+    const rows=bm.st.as.sort((a,b)=>a[0]-b[0]).map(([k,i])=>({slot:slots[k],k,p:pl[i].p,v:val(pl[i].p)}));
     const cand={module:name,total:bm.st.t,rows,n:bm.c,tie:bm.st.tt,missing:S-bm.c};
     if(cand.n>(best?best.n:-1)||(cand.n===(best?best.n:-1)&&better(cand,best)))best=cand;
   }

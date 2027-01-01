@@ -534,3 +534,45 @@ body[data-v=run] .titlebar h1,body[data-v=lobby] .titlebar h1{margin-top:-4px}
 
 .frow.asg{cursor:pointer}.frow.asg:hover{border-color:var(--acc,#4aa3ff)}
 .asgp{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;border:1px dashed var(--acc,#4aa3ff);border-radius:10px;margin:2px 0}.asgp select{max-width:100%}
+
+/* La mia squadra: rosa a sinistra, a destra ruoli, squadre reali e Top 11 su campo */
+.mlay{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+.mlay .mrose{font-size:13px;padding:10px}
+.mright{display:flex;flex-direction:column;gap:12px;min-width:0}
+.mright .t11{margin:0}
+.mroles .rgrid{display:grid;gap:3px}
+.mroles .rc{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 0;border:1px solid var(--line2);border-radius:8px;background:var(--card);min-width:0}
+.mroles .rc.z{opacity:.45}
+.mroles .rc .tk{min-width:0;font-size:11px;font-weight:800;color:var(--muted)}
+.mroles .rc .tk.P{color:#f5b400}.mroles .rc .tk.D{color:#2fb344}.mroles .rc .tk.C{color:#3b9eff}.mroles .rc .tk.A{color:#f0524f}
+.mroles .rc b{font-size:14px}
+.mroles .lgh{font-size:11px;color:var(--muted);margin-top:6px}
+.mteams{max-width:360px}.mteams .ttab .tr{min-height:28px;padding:3px 8px;font-size:13px}
+.pitch{position:relative;display:flex;flex-direction:column;justify-content:space-around;gap:10px;padding:14px 8px;min-height:420px;border-radius:12px;background:repeating-linear-gradient(180deg,#1f7a3d 0 44px,#1b6e37 44px 88px);border:2px solid rgba(255,255,255,.55);overflow:hidden}
+.pitch .pl{position:absolute;border:2px solid rgba(255,255,255,.35);pointer-events:none}
+.pitch .mid{left:0;right:0;top:50%;border-width:2px 0 0}
+.pitch .circ{left:50%;top:50%;width:80px;height:80px;margin:-40px 0 0 -40px;border-radius:50%}
+.pitch .pbox{left:25%;right:25%;height:46px;border-radius:0}
+.pitch .pbox.top{top:0;border-top:0}.pitch .pbox.bot{bottom:0;border-bottom:0}
+.pline{position:relative;display:flex;justify-content:space-evenly;gap:6px}
+.pp{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0;flex:1;max-width:110px;padding:5px 4px;border-radius:10px;background:rgba(6,18,46,.82);border:1px solid rgba(255,255,255,.25);text-align:center}
+.pp .ps{font-size:10px;font-weight:800;color:var(--accent);letter-spacing:.4px}
+.pp .pn{font-size:12px;line-height:1.15;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pp small{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.pp.empty{opacity:.5;border-style:dashed}
+@media (max-width:760px){.mlay{grid-template-columns:1fr}.mlay .mrose{order:2}.mteams{max-width:none}.pp .pn{font-size:11px}.pitch{min-height:380px}}
+.mlay .rb .pr>span:first-child{display:block;overflow-wrap:normal;word-break:normal}
+.mlay .rb .pr>span:first-child>*{vertical-align:middle;margin-right:4px}
+.mlay .rb .pr .tmn{display:block;margin:0 0 0 0;font-size:11px}
+.mlay .rb .pr b{white-space:nowrap;font-size:12px}
+
+.mteams{max-width:none}
+.mteams .ttab,.mteams .ttab .sub{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.mteams .ttab .lgd{grid-column:1/-1}
+.mteams .ttab .sub{margin-left:0}
+.mteams .ttab .tr{padding:3px 6px;gap:4px}
+.mteams .ttab .tmn2{letter-spacing:.3px}
+.pitch{min-height:360px;padding:10px 4px}
+.pp{padding:4px 2px}
+.pp .pn{font-size:11px}
+@media (max-width:760px){.mlay{grid-template-columns:1fr}}
